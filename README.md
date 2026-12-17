@@ -6,7 +6,7 @@ Compliant tokenization rails for strategy-based investment products on Stellar, 
 
 ## What this is
 
-Trakx is an AMF-registered crypto investment platform (France) operating Crypto Tradable Indices and tokenized investment products. This repository contains the technical architecture and, as development progresses, the implementation of Trakx's Stellar integration:
+Trakx designs rules-based crypto indices (Crypto Tradable Indices) and builds the technology behind tokenized investment products. This repository contains the technical architecture and, as development progresses, the implementation of Trakx's Stellar integration:
 
 - **Restricted strategy token** — Stellar Classic Asset with `AUTH_REQUIRED` / `AUTH_REVOCABLE`: only whitelisted investors can hold it, with compliance enforced at protocol level (no custom smart contracts).
 - **USDC mint/redeem at NAV** — investors subscribe and redeem in native USDC at the published NAV, using an execute-then-mint model (the underlying strategy exposure is adjusted before tokens are issued).
@@ -50,7 +50,7 @@ make check    # fmt + clippy + tests
 
 ## About Trakx
 
-Trakx provides the technology and legal umbrella for tokenized financial products: issuance, custody, execution, NAV tracking and investor access, distributed B2B2C to brokers and neobanks. Backed by ConsenSys, headquartered and regulated in France.
+Trakx provides the technology for tokenized investment products: token issuance, on-chain NAV publication and whitelist-based investor access. Products are intended for distribution through licensed intermediaries to eligible investors. Based in Paris, backed by ConsenSys.
 
 - Website: https://trakx.io/
 - GitHub: https://github.com/trakx
