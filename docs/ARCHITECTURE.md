@@ -29,7 +29,7 @@ flowchart TB
         CS["Compliance Service<br/>KYC, account authorization"]
         NAV["NAV Service<br/>calculation, signed publication"]
         MR["Mint/Redeem Engine<br/>execute-then-mint, write-ahead ledger, reconciliation"]
-        GW["Cross-chain Gateway<br/>investor entry and exit, treasury"]
+        GW["CCTP Gateway<br/>investor entry and exit, treasury"]
     end
     subgraph SOR["SOROBAN CONTRACTS"]
         ORC["NAVOracle<br/>SEP-40 feed"]
@@ -81,7 +81,7 @@ flowchart TB
         TM["Circle TokenMessenger<br/>burn"]
     end
     subgraph BK["TRAKX BACKEND"]
-        GW["Cross-chain Gateway<br/>attestation, mint_and_forward"]
+        GW["CCTP Gateway<br/>attestation, mint_and_forward"]
         CS["Compliance Service"]
     end
     subgraph STL["STELLAR"]
@@ -155,9 +155,9 @@ The contract that moves the money path of primary issuance on-chain while preser
 
 ### 4.3 Implementation practices
 
-Both contracts initialize via **`__constructor`**, which runs once and atomically at deployment: admin, publisher, token references and initial configuration are set in the deploy transaction itself, leaving no separate `initialize` call and therefore **no front-running window** between deployment and initialization. Both contracts are **upgradeable under governance**: the upgrade (`update_current_contract_wasm`) is callable only by governance (both signatures, held by the issuer's multisig) and takes effect after a **timelock**, announced through an on-chain event, so token holders always have time to observe, and if desired exit via redemption, before a change activates.
+Both contracts initialize via **`__constructor`**, which runs once and atomically at deployment: admin, publisher, token references and initial configuration are set in the deploy transaction itself, leaving no separate `initialize` call and therefore **no front-running window** between deployment and initialization. Both contracts are **upgradeable under governance**: the upgrade (`update_current_contract`, CAP-85) is callable only by governance (both signatures, held by the issuer's multisig) and takes effect after a **timelock**, announced through an on-chain event, so token holders always have time to observe, and if desired exit via redemption, before a change activates.
 
-Contracts follow the `soroban-sdk` major version of the target network's protocol (the NAVOracle, written against `soroban-sdk` 27, is bumped to the mainnet protocol current at the Phase 1 deployment) and are built with `stellar contract build`. Unit tests in Rust for every contract function, with assertions on the authorization tree of critical paths; fuzzing, property-based and mutation tests on the escrow invariants; integration tests against Stellar testnet with replayable deployment scripts; persistent vs. temporary storage split to manage state rent; events for every state transition so off-chain services subscribe rather than poll. Before mainnet, both contracts go through a threat model (§11), invariant checks and property-based testing of state transitions, Scout (CoinFabrik) static analysis and the OpenZeppelin detectors in CI, with authorization paths and TTL/state-rent handling reviewed explicitly, then through **SEP-55 verified builds** (a standard still being drafted: metadata in the WASM, GitHub attestation, deployment of the binary attached to the release); no contract reaches mainnet before critical and high findings are fixed.
+Contracts follow the `soroban-sdk` major version of the target network's protocol (protocol 29 on mainnet since October 2026; the NAVOracle, written against 27, is bumped at the Phase 1 deployment) and are built with `stellar contract build`. Unit tests in Rust for every contract function, with assertions on the authorization tree of critical paths; fuzzing, property-based and mutation tests on the escrow invariants; integration tests against Stellar testnet with replayable deployment scripts; persistent vs. temporary storage split to manage state rent; events for every state transition so off-chain services subscribe rather than poll. Before mainnet, both contracts go through a threat model (§11), invariant checks and property-based testing of state transitions, Scout (CoinFabrik) static analysis and the OpenZeppelin detectors in CI, with authorization paths and TTL/state-rent handling reviewed explicitly, then through **SEP-55 verified builds** (a standard still being drafted: metadata in the WASM, GitHub attestation, deployment of the binary attached to the release); no contract reaches mainnet before critical and high findings are fixed.
 
 ## 5. Investor onboarding & whitelist flow
 
@@ -263,7 +263,7 @@ The strategy executes on EVM-based exchange infrastructure, while investors sett
 
 ### 8.1 Investor entry from another chain
 
-An investor holding USDC on Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche, Solana or any other chain where Circle issues USDC brings it into their EvmAccount (or their Stellar wallet if they have one; a Solana-only investor needs a Stellar wallet until the ed25519 variant of §12) through CCTP, then subscribes like any other investor. The **Cross-chain Gateway**, a backend service, orchestrates the journey without ever touching funds.
+An investor holding USDC on Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche, Solana or any other chain where Circle issues USDC brings it into their EvmAccount (or their Stellar wallet if they have one) through CCTP, then subscribes like any other investor. The **Cross-chain Gateway**, a backend service, orchestrates the journey without ever touching funds.
 
 - **Never before KYC.** The Gateway only generates deposit parameters once the investor is approved and their account authorized (§5). A deposit that arrived otherwise on an EvmAccount remains the investor's property there, can leave through §8.2, and cannot enter the escrow until the account is authorized.
 - **The recipient is always the `CctpForwarder`.** CCTP fields are untyped 32-byte payloads: the protocol treats every `mintRecipient` as a contract, and USDC sent directly to a Stellar account would be lost. The burn therefore carries `mintRecipient` and `destinationCaller` both equal to Circle's `CctpForwarder` address, and the real recipient's address (the EvmAccount) in the hook data (24 zero magic bytes, version 0, length, UTF-8 strkey, big-endian integers). The Gateway encodes these fields server-side, verifies them (valid strkey, forwarder address of the right network), and the portal re-verifies them before offering the signature. `mint_and_forward` verifies the message, mints to the forwarder and pays the EvmAccount in one atomic invocation: any failure reverts everything.
