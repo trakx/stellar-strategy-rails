@@ -1,0 +1,25 @@
+# TESTNET ONLY. This token is a test: it has no value and gives no rights.
+# Published at https://stage-stellar.trakx.io/.well-known/stellar.toml
+# Source: https://github.com/trakx/stellar-strategy-rails
+
+VERSION="2.7.0"
+NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
+# Issuer, then distribution.
+ACCOUNTS=[
+  "GAXUHXPOEGWO5NXGFYAO7DK7JTEXTKZA7OS5YYOBOM7ONXLX4OBPJXDE",
+  "GCQ6OD7TWTNGNSURNHGKMH5VZ547LPQVUG6KQ7ZKUERBJYIFUGTGTKYT"
+]
+
+[DOCUMENTATION]
+ORG_NAME="Trakx"
+ORG_GITHUB="trakx"
+
+# Stellar Asset Contract: CDO4HRUA7JXZIJEYHL5JI55GX5N4SSF2EUIHUXLBWE4VV6SJZELBYZL6
+[[CURRENCIES]]
+code="EDOT"
+issuer="GAXUHXPOEGWO5NXGFYAO7DK7JTEXTKZA7OS5YYOBOM7ONXLX4OBPJXDE"
+status="test"
+display_decimals=7
+name="EDOT (testnet)"
+desc="Test version of the EDO strategy token, on the Stellar test network. It has no value."
+is_asset_anchored=false
