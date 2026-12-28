@@ -55,4 +55,11 @@ Trakx provides the technology for tokenized investment products: token issuance,
 - Website: https://trakx.io/
 - GitHub: https://github.com/trakx
 
+## AI-assisted development
+
+This repository uses the official Stellar skills. In Claude Code, run once per clone:
+
+    claude plugin marketplace add stellar/stellar-dev-skill
+    claude plugin install stellar-dev@stellar-dev --scope project
+
 Approve the `stellar-docs` MCP server when asked.
