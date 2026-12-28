@@ -54,3 +54,5 @@ Trakx provides the technology for tokenized investment products: token issuance,
 
 - Website: https://trakx.io/
 - GitHub: https://github.com/trakx
+
+Approve the `stellar-docs` MCP server when asked.
