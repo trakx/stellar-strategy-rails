@@ -1,0 +1,124 @@
+# shellcheck shell=bash disable=SC2034 # the scripts that source this file use the variables
+# Shared settings and helpers for the testnet scripts. Sourced, never executed.
+
+set -euo pipefail
+
+die() { echo "error: $*" >&2; exit 1; }
+info() { echo "-- $*" >&2; }
+
+ENVIRONMENT=${ENVIRONMENT:-dev}
+RUN=${RUN:-1}
+case "$ENVIRONMENT" in
+  dev) HOME_DOMAIN="" ;;
+  stage) HOME_DOMAIN="stage-stellar.trakx.io" ;;
+  *) die "ENVIRONMENT must be dev or stage, got '$ENVIRONMENT'" ;;
+esac
+[[ "$RUN" =~ ^[1-9][0-9]*$ ]] || die "RUN must be a positive integer, got '$RUN'"
+
+# The network is fixed on purpose: a signature made with this passphrase is
+# invalid on any other network, mainnet included.
+unset STELLAR_NETWORK
+export STELLAR_RPC_URL="https://soroban-testnet.stellar.org"
+export STELLAR_NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+STATE_DIR="$ROOT/.stellar"
+export XDG_CONFIG_HOME="$STATE_DIR" XDG_DATA_HOME="$STATE_DIR"
+mkdir -p "$STATE_DIR/stellar" "$STATE_DIR/log"
+if [[ ! -f "$STATE_DIR/stellar/config.toml" ]]; then
+  # Stops the CLI from loading .env files found in parent directories.
+  printf '[settings]\ndotenv_parent_resolution = false\n' > "$STATE_DIR/stellar/config.toml"
+fi
+
+# The CLI warns on every call when the working directory contains .stellar.
+cd /
+
+LOG="$STATE_DIR/log/$ENVIRONMENT-$RUN.tsv"
+touch "$LOG"
+
+# Only stage is published: its addresses are the public evidence.
+if [[ "$ENVIRONMENT" == stage ]]; then
+  DEPLOYMENT="$ROOT/deployments/testnet-stage.json"
+else
+  DEPLOYMENT="$STATE_DIR/testnet-$ENVIRONMENT-$RUN.json"
+fi
+
+ASSET_CODE=EDOT
+UNIT=10000000 # 1 EDOT, 7 decimals
+DISTRIBUTION_CAP=$((10000 * UNIT))
+FIRST_ISSUANCE=$((1000 * UNIT))
+INVESTOR_PAYMENT=$((100 * UNIT))
+
+# Thresholds as the ledger stores them: master weight, low, medium, high.
+ISSUER_THRESHOLDS=0006060a       # 0, 6, 6, 10
+DISTRIBUTION_THRESHOLDS=00030304 # 0, 3, 3, 4
+ISSUER_FLAGS=11                  # required (1), revocable (2), clawback (8)
+
+SIGNERS=(operational-1 operational-2 operational-3 cold-1 cold-2 payment)
+ACCOUNTS=(issuer distribution investor-a investor-b)
+
+key() { echo "$ENVIRONMENT-$RUN-$1"; }
+address() { stellar keys address "$(key "$1")"; }
+asset() { echo "$ASSET_CODE:$(address issuer)"; }
+
+account() { stellar ledger entry fetch account --account "$1" | jq -c '.entries[0].val.account // empty'; }
+trustline() { stellar ledger entry fetch trustline --account "$1" --asset "$2" | jq -c '.entries[0].val.trustline // empty'; }
+# Account authorization is bit 1 of the trustline flags.
+is_authorized() { [[ $(trustline "$1" "$2" | jq '.flags % 2') == 1 ]]; }
+balance() { trustline "$1" "$2" | jq -r '.balance // "0"'; }
+
+# The fee covers the largest transaction built here (seven operations).
+new_tx() {
+  local operation=$1 source=$2
+  shift 2
+  stellar tx new "$operation" --source-account "$source" --inclusion-fee 10000 --build-only "$@"
+}
+
+# add_operation <transaction> <operation> <source> [options]
+add_operation() {
+  local tx=$1 operation=$2 source=$3
+  shift 3
+  stellar tx operation add "$operation" --source-account "$source" --build-only "$@" "$tx"
+}
+
+record() { printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "$3" >> "$LOG"; }
+recorded() { cut -f2 "$LOG" | grep -qxF "$1"; }
+
+sign() {
+  local tx=$1 signer
+  shift
+  for signer in "$@"; do
+    tx=$(stellar tx sign --quiet --sign-with-key "$(key "$signer")" "$tx")
+  done
+  echo "$tx"
+}
+
+# submit <label> <transaction> <signer>...
+submit() {
+  local label=$1 tx hash output
+  tx=$(sign "${@:2}")
+  hash=$(stellar tx hash "$tx")
+  if ! output=$(stellar tx send "$tx" 2>&1); then
+    echo "$output" >&2
+    die "$label failed ($hash)"
+  fi
+  record "$label" success "$hash"
+  info "$label: $hash"
+}
+
+# expect_failure <label> <result code> <transaction> <signer>...
+# Passes only when the network rejects the transaction with that exact code.
+expect_failure() {
+  local label=$1 code=$2 tx hash output
+  tx=$(sign "${@:3}")
+  hash=$(stellar tx hash "$tx")
+  if output=$(stellar tx send "$tx" 2>&1); then
+    die "$label was accepted, expected $code ($hash)"
+  fi
+  if ! grep -qw "$code" <<< "$output"; then
+    echo "$output" >&2
+    die "$label failed for another reason, expected $code ($hash)"
+  fi
+  record "$label" "$code" "$hash"
+  info "$label: rejected with $code ($hash)"
+}
