@@ -4,6 +4,15 @@
 #   make build   release .wasm for wasm32v1-none
 #   make fmt     format
 #   make lint    clippy, warnings denied
+#   make lint-scripts    shellcheck on the testnet scripts
+#
+# Testnet token (docs/runbooks/token-issuance.md). ENVIRONMENT is dev or stage,
+# and a new RUN number starts again with a new issuer:
+#
+#   make testnet-setup        accounts, token, distribution, investors
+#   make testnet-verify       compare the chain with the deployment file
+#   make testnet-refill TARGET=5000
+#   make testnet-test-rules   allowed and forbidden cases, dev only
 #
 # The cargo registry and the target directory live in named volumes, so
 # rebuilds are incremental and no root-owned files land in the working tree.
@@ -17,7 +26,18 @@ DOCKER_RUN = docker run --rm -t \
 	-v soroban-target:/work/target \
 	-w /work $(IMAGE)
 
-.PHONY: image test build fmt fmt-check lint check clean
+ENVIRONMENT ?= dev
+RUN ?= 1
+
+# Keys are written to .stellar/, which Git ignores.
+TESTNET_RUN = docker run --rm -t \
+	--user "$$(id -u):$$(id -g)" \
+	-e ENVIRONMENT="$(ENVIRONMENT)" -e RUN="$(RUN)" \
+	-v "$(CURDIR)":/work \
+	-w /work $(IMAGE)
+
+.PHONY: image test build fmt fmt-check lint lint-scripts check clean \
+	testnet-setup testnet-verify testnet-refill testnet-test-rules
 
 image:
 	@docker build -q -f docker/Dockerfile -t $(IMAGE) . >/dev/null
@@ -38,7 +58,25 @@ fmt-check: image
 lint: image
 	$(DOCKER_RUN) cargo clippy --all-targets -- -D warnings
 
-check: fmt-check lint test
+lint-scripts: image
+	$(DOCKER_RUN) shellcheck -x -P scripts/testnet scripts/testnet/*.sh
+
+check: fmt-check lint lint-scripts test
+
+testnet-setup: image
+	$(TESTNET_RUN) scripts/testnet/01-accounts.sh
+	$(TESTNET_RUN) scripts/testnet/02-token.sh
+	$(TESTNET_RUN) scripts/testnet/03-distribution.sh
+	$(TESTNET_RUN) scripts/testnet/04-investors.sh
+
+testnet-verify: image
+	$(TESTNET_RUN) scripts/testnet/verify.sh
+
+testnet-refill: image
+	$(TESTNET_RUN) scripts/testnet/refill.sh "$(TARGET)"
+
+testnet-test-rules: image
+	$(TESTNET_RUN) scripts/testnet/test-rules.sh
 
 clean:
 	docker volume rm -f soroban-target soroban-cargo-registry
