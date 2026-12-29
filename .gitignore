@@ -4,3 +4,4 @@ target/
 artifacts/
 test_snapshots/
 .claude/settings.local.json
+.DS_Store
