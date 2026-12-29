@@ -22,13 +22,16 @@ No local Rust or Stellar toolchain is required; the Docker image *is* the
 toolchain.
 
 ```
-make test     # 31 unit tests
-make build    # release .wasm for wasm32v1-none
-make lint     # clippy, warnings denied
-make check    # fmt + lint + test
+make test         # 31 unit tests
+make build        # release .wasm for wasm32v1-none
+make check-names  # public names of the built contract
+make lint         # clippy, warnings denied
+make scout        # Scout static analysis
+make check        # fmt + lint + test
 ```
 
-Built against `soroban-sdk` 30.1.0 (Rust 1.91).
+Built against `soroban-sdk` 30.1.0 (Rust 1.91). To release, deploy and check it on
+testnet, see the [runbook](../../docs/runbooks/oracle.md).
 
 ## Interface
 
@@ -174,8 +177,8 @@ The final step of `apply_upgrade` — the host call that replaces the contract
 wasm — is not exercised by a unit test. Everything up to it is: both governance
 signatures, the pending-upgrade record, and the timelock gate opening once the
 deadline passes. Driving the last step needs a second contract's wasm installed
-on the ledger, which the in-memory test environment does not provide; closing it
-belongs with the Phase 1 testnet integration.
+on the ledger, which the in-memory test environment does not provide. A real
+upgrade on testnet covers it instead: `scripts/testnet/oracle-upgrade.sh`.
 
 ## Not in this contract
 

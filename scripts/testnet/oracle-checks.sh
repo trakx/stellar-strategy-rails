@@ -84,7 +84,7 @@ if ! done_before "override with two signatures"; then
 fi
 
 stellar tx fetch events --hash "$(recorded_hash "$(label "override with two signatures")")" --output json \
-  | jq -e '[.. | objects | select(.key?.symbol? == "overridden") | .val.bool] == [true]' > /dev/null \
+  | jq -e '[.contract_events | .. | objects | select(.key?.symbol? == "overridden") | .val.bool] == [true]' > /dev/null \
   || die "the event of the override does not say overridden: true"
 
 echo "all checks hold on $oracle"
