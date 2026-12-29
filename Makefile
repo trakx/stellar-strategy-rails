@@ -2,9 +2,10 @@
 #
 #   make test    unit tests (native compilation, soroban-sdk testutils)
 #   make build   release .wasm for wasm32v1-none, copied to artifacts/
+#   make check-names     public names of the built contracts (docs/NAMING.md)
 #   make fmt     format
 #   make lint    clippy, warnings denied
-#   make lint-scripts    shellcheck on the testnet scripts
+#   make lint-scripts    shellcheck on the scripts
 #
 # Testnet token (docs/runbooks/token-issuance.md). ENVIRONMENT is dev or stage,
 # and a new RUN number starts again with a new issuer:
@@ -20,6 +21,7 @@
 IMAGE  := trakx/soroban-build
 # Written into the .wasm, so that anyone can find the build attestation (SEP-55).
 SOURCE_REPO := github:trakx/stellar-strategy-rails
+WASMS := $(foreach contract,$(notdir $(wildcard contracts/*)),artifacts/$(subst -,_,$(contract)).wasm)
 
 DOCKER_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
@@ -37,7 +39,7 @@ TESTNET_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
 	-w /work $(IMAGE)
 
-.PHONY: image test build fmt fmt-check lint lint-scripts check clean \
+.PHONY: image test build check-names fmt fmt-check lint lint-scripts check clean \
 	testnet-setup testnet-verify testnet-refill testnet-test-rules
 
 image:
@@ -49,6 +51,9 @@ test: image
 build: image
 	$(DOCKER_RUN) stellar contract build --locked --meta source_repo=$(SOURCE_REPO) --out-dir artifacts
 
+check-names: image
+	$(DOCKER_RUN) scripts/check-names.sh $(WASMS)
+
 fmt: image
 	$(DOCKER_RUN) cargo fmt --all
 
@@ -59,7 +64,7 @@ lint: image
 	$(DOCKER_RUN) cargo clippy --all-targets -- -D warnings
 
 lint-scripts: image
-	$(DOCKER_RUN) shellcheck -x -P scripts/testnet scripts/testnet/*.sh
+	$(DOCKER_RUN) shellcheck -x -P scripts/testnet scripts/*.sh scripts/testnet/*.sh
 
 check: fmt-check lint lint-scripts test
 

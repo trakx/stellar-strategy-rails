@@ -19,6 +19,7 @@ The rails are strategy-agnostic: once validated with EDO, additional tokenized p
 ## Documentation
 
 - [Technical Architecture](docs/ARCHITECTURE.md) — components, account model, flows (onboarding, mint, redeem, Reference Value publication, reconciliation), trust boundaries, and delivery phases.
+- [Naming](docs/NAMING.md) — the names in the architecture and the current names in the code.
 - [ReferenceValueOracle contract](contracts/reference-value-oracle/README.md) — interface, specification traceability and design notes for the first Soroban contract.
 - [Reading the ReferenceValueOracle](docs/REFERENCE_VALUE_ORACLE_TOUR.md) — a walkthrough of the contract for engineers new to Rust or Soroban.
 

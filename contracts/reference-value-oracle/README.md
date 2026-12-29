@@ -13,6 +13,8 @@ custom integration.
 New to Rust or Soroban?
 [Reading the ReferenceValueOracle](../../docs/REFERENCE_VALUE_ORACLE_TOUR.md)
 walks through the contract from first principles; this file is the reference.
+The architecture uses other names for the same functions:
+[Naming](../../docs/NAMING.md) maps them.
 
 ## Running it
 
