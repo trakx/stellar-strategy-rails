@@ -4,6 +4,8 @@
 set -euo pipefail
 
 cp -r /src/Cargo.toml /src/Cargo.lock /src/rust-toolchain.toml /src/contracts /scoutme/
+# Scout builds this helper without showing the compiler errors. Build it first.
+(cd /scout-audit/apps/cargo-scout-audit/crates/scout-driver && cargo build --release --quiet)
 cd /scoutme
 # Scout exits with 0 even when it finds something. It creates FAIL when it
 # starts and removes it only after a complete run without findings.
