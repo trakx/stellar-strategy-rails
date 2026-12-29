@@ -1,7 +1,7 @@
 # Every target runs inside Docker — no local Rust or Stellar toolchain needed.
 #
 #   make test    unit tests (native compilation, soroban-sdk testutils)
-#   make build   release .wasm for wasm32v1-none
+#   make build   release .wasm for wasm32v1-none, copied to artifacts/
 #   make fmt     format
 #   make lint    clippy, warnings denied
 #   make lint-scripts    shellcheck on the testnet scripts
@@ -18,7 +18,8 @@
 # rebuilds are incremental and no root-owned files land in the working tree.
 
 IMAGE  := trakx/soroban-build
-TARGET := wasm32v1-none
+# Written into the .wasm, so that anyone can find the build attestation (SEP-55).
+SOURCE_REPO := github:trakx/stellar-strategy-rails
 
 DOCKER_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
@@ -46,8 +47,7 @@ test: image
 	$(DOCKER_RUN) cargo test
 
 build: image
-	$(DOCKER_RUN) cargo build --target $(TARGET) --release
-	@$(DOCKER_RUN) sh -c 'mkdir -p /work/artifacts && cp target/$(TARGET)/release/*.wasm /work/artifacts/ && ls -l /work/artifacts'
+	$(DOCKER_RUN) stellar contract build --locked --meta source_repo=$(SOURCE_REPO) --out-dir artifacts
 
 fmt: image
 	$(DOCKER_RUN) cargo fmt --all

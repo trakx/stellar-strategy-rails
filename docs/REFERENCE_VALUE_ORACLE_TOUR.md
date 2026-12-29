@@ -61,7 +61,7 @@ pub struct FeedDefinition {
     pub base: Asset,        // what the Reference Value is denominated in — USDC
     pub quote: Asset,       // the strategy token being priced
     pub decimals: u32,      // the scale: 14
-    pub resolution: u32,    // tick length in seconds: 3600
+    pub resolution: u32,    // tick length in seconds: 60
 }
 
 /// Risk parameters, retuned per product without a redeploy.
@@ -128,7 +128,7 @@ pub struct ReferenceValueRecord {
 ```
 
 SEP-40 says a price point's timestamp must be rounded down to the feed's
-resolution: `floor(t / 3600) * 3600`. Consumers look up history by that rounded
+resolution: `floor(t / 60) * 60`. Consumers look up history by that rounded
 value, so it has to be exact.
 
 But the escrow contract that will settle subscriptions (§4.2) has a different

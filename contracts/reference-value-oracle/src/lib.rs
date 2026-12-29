@@ -32,7 +32,7 @@ mod types;
 
 pub use types::*;
 
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, ContractExecutable, Env, Vec};
 
 /// Ledgers in a day, at Stellar's ~5 second close time.
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -301,7 +301,7 @@ impl ReferenceValueOracle {
         }
         .publish(&env);
         env.deployer()
-            .update_current_contract_wasm(pending.wasm_hash);
+            .update_current_contract(ContractExecutable::Wasm(pending.wasm_hash));
         Ok(())
     }
 

@@ -10,9 +10,9 @@ single on-chain pricing reference for mint and redeem — and, through its SEP-4
 interface, a composable price feed any other Soroban protocol can read without a
 custom integration.
 
-New to Rust or Soroban? [Reading the
-ReferenceValueOracle](../../docs/REFERENCE_VALUE_ORACLE_TOUR.md) walks through
-the contract from first principles; this file is the reference.
+New to Rust or Soroban?
+[Reading the ReferenceValueOracle](../../docs/REFERENCE_VALUE_ORACLE_TOUR.md)
+walks through the contract from first principles; this file is the reference.
 
 ## Running it
 
@@ -26,7 +26,7 @@ make lint     # clippy, warnings denied
 make check    # fmt + lint + test
 ```
 
-Built against `soroban-sdk` 27.0.6 (Rust 1.91).
+Built against `soroban-sdk` 30.1.0 (Rust 1.91).
 
 ## Interface
 
