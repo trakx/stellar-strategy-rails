@@ -23,7 +23,9 @@ asset="$(field .assetCode):$issuer"
 entry=$(account "$issuer")
 check "issuer flags (required, revocable, clawback)" "$ISSUER_FLAGS" "$(jq -r .flags <<< "$entry")"
 check "issuer home domain" "$(field .homeDomain)" "$(jq -r .home_domain <<< "$entry")"
-check "issuer thresholds (master, low, medium, high)" "$ISSUER_THRESHOLDS" "$(jq -r .thresholds <<< "$entry")"
+read -r low medium high < <(jq -r '.issuer.thresholds | "\(.low) \(.medium) \(.high)"' "$DEPLOYMENT")
+thresholds=$(printf '00%02x%02x%02x' "$low" "$medium" "$high")
+check "issuer thresholds (master, low, medium, high)" "$thresholds" "$(jq -r .thresholds <<< "$entry")"
 check "issuer signers" "$(expected_signers issuer)" "$(actual_signers "$entry")"
 
 entry=$(account "$distribution")

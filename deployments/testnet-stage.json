@@ -7,6 +7,11 @@
   "contract": "CDO4HRUA7JXZIJEYHL5JI55GX5N4SSF2EUIHUXLBWE4VV6SJZELBYZL6",
   "issuer": {
     "address": "GAXUHXPOEGWO5NXGFYAO7DK7JTEXTKZA7OS5YYOBOM7ONXLX4OBPJXDE",
+    "thresholds": {
+      "low": 6,
+      "medium": 6,
+      "high": 10
+    },
     "signers": [
       {
         "role": "operational-1",

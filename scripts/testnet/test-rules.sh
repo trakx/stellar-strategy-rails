@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Exercises each signature and balance rule: the allowed case and the forbidden one.
+# test-signers.sh goes further on the issuer, with every set of signers.
 # Runs on dev only, so the public stage history stays clean.
 source "$(dirname "$0")/lib.sh"
 [[ "$ENVIRONMENT" == dev ]] || die "the rule tests run on dev only"
@@ -12,14 +13,16 @@ asset=$(asset)
 
 # Setting a signer to the weight it already has needs the high threshold and
 # changes nothing.
-same_issuer_signer() { new_tx set-options "$issuer" --signer "$(address cold-2)" --signer-weight 5; }
+same_issuer_signer() { new_tx set-options "$issuer" --signer "$(address cold-2)" --signer-weight "$COLD_WEIGHT"; }
 same_distribution_signer() { new_tx set-options "$distribution" --signer "$(address operational-3)" --signer-weight 2; }
 claw_back() { new_tx clawback "$issuer" --from "$investor" --asset "$asset" --amount "$UNIT"; }
 pay_investor() { new_tx payment "$distribution" --destination "$investor" --asset "$asset" --amount "$UNIT"; }
 
 info "issuer: authorizing an account"
-tx=$(new_tx set-trustline-flags "$issuer" --trustor "$(address investor-b)" --asset "$asset" --set-authorize)
-expect_failure "authorize with one operational key" TxBadAuth "$tx" operational-1
+authorize_again() { new_tx set-trustline-flags "$issuer" --trustor "$investor" --asset "$asset" --set-authorize; }
+submit "authorize with the compliance key" "$(authorize_again)" compliance
+submit "authorize with one operational key" "$(authorize_again)" operational-1
+expect_failure "authorize with two operational keys" TxBadAuthExtra "$(authorize_again)" operational-1 operational-2
 
 info "issuer: changing signers"
 expect_failure "change issuer signers with three operational keys" OpBadAuth "$(same_issuer_signer)" \
@@ -29,7 +32,7 @@ submit "change issuer signers with one cold and two operational keys" "$(same_is
 submit "change issuer signers with two cold keys" "$(same_issuer_signer)" cold-1 cold-2
 
 info "clawback"
-expect_failure "claw back with one operational key" TxBadAuth "$(claw_back)" operational-1
+expect_failure "claw back with one operational key" OpBadAuth "$(claw_back)" operational-1
 before=$(balance "$investor" "$asset")
 submit "claw back with two operational keys" "$(claw_back)" operational-1 operational-2
 [[ $(balance "$investor" "$asset") == $((before - UNIT)) ]] || die "clawback did not reduce the balance by 1 $ASSET_CODE"

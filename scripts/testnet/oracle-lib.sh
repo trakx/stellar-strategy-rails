@@ -57,11 +57,12 @@ prepare() {
 
 hex() { od -An -tx1 -v | tr -d ' \n'; }
 
-# authorize <transaction> <role>: signs the authorization entry of an account
-# that is not the transaction source. The CLI signs such an entry only when the
-# account is also an argument of the function, and here it is not.
+# authorize <transaction> <role> [signer]: signs the authorization entry of an
+# account that is not the transaction source, with its own key or with one signer
+# of that account. The CLI signs such an entry only when the account is also an
+# argument of the function, and here it is not.
 authorize() {
-  local role=$2 json entry expiration preimage payload public signature
+  local role=$2 signer=${3:-$2} json entry expiration preimage payload public signature
   json=$(stellar tx decode "$1")
   entry=$(jq -ce --arg address "$(address "$role")" '
     .tx.tx.operations[0].body.invoke_host_function.auth[]
@@ -81,10 +82,10 @@ authorize() {
   # through a pipe: never to disk, never to the process list.
   signature=$(openssl pkeyutl -sign -rawin -in "$payload" -keyform DER -inkey <(
     printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'
-    stellar keys secret "$(key "$role")" | base32 -d | tail -c +2 | head -c 32
+    stellar keys secret "$(key "$signer")" | base32 -d | tail -c +2 | head -c 32
   ) | hex)
   rm "$payload"
-  public=$(address "$role" | base32 -d | tail -c +2 | head -c 32 | hex)
+  public=$(address "$signer" | base32 -d | tail -c +2 | head -c 32 | hex)
 
   jq -c --arg address "$(address "$role")" --argjson expiration "$expiration" --arg public "$public" --arg signature "$signature" '
     (.tx.tx.operations[0].body.invoke_host_function.auth[].credentials

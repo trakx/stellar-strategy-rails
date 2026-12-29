@@ -51,14 +51,29 @@ DISTRIBUTION_CAP=$((10000 * UNIT))
 FIRST_ISSUANCE=$((1000 * UNIT))
 INVESTOR_PAYMENT=$((100 * UNIT))
 
+# Signers of the issuer. Every weight except compliance is even and so are the
+# medium and high thresholds, so the compliance key never completes a set of
+# signers that is one short. signer-rules.sh checks all of them.
+OPERATIONAL_WEIGHT=6
+COLD_WEIGHT=10
+COMPLIANCE_WEIGHT=1
+ISSUER_LOW=1
+ISSUER_MEDIUM=12
+ISSUER_HIGH=20
+
 # Thresholds as the ledger stores them: master weight, low, medium, high.
-ISSUER_THRESHOLDS=0006060a       # 0, 6, 6, 10
+ISSUER_THRESHOLDS=$(printf '00%02x%02x%02x' "$ISSUER_LOW" "$ISSUER_MEDIUM" "$ISSUER_HIGH")
 DISTRIBUTION_THRESHOLDS=00030304 # 0, 3, 3, 4
 ISSUER_FLAGS=11                  # required (1), revocable (2), clawback (8)
 
-SIGNERS=(operational-1 operational-2 operational-3 cold-1 cold-2 payment)
-ACCOUNTS=(issuer distribution investor-a investor-b)
+OPERATIONAL_KEYS=(operational-1 operational-2 operational-3)
+COLD_KEYS=(cold-1 cold-2)
+SIGNERS=("${OPERATIONAL_KEYS[@]}" "${COLD_KEYS[@]}" compliance payment)
+ACCOUNTS=(issuer distribution investor-a investor-b investor-c)
 ORACLE_ROLES=(oracle-admin oracle-co-admin oracle-publisher)
+# Signs the login challenges of the compliance service (SEP-10). It has no role
+# on any account and is never funded.
+UNFUNDED_KEYS=(sep10)
 
 key() { echo "$ENVIRONMENT-$RUN-$1"; }
 address() { stellar keys address "$(key "$1")"; }
@@ -70,7 +85,7 @@ trustline() { stellar ledger entry fetch trustline --account "$1" --asset "$2" |
 is_authorized() { [[ $(trustline "$1" "$2" | jq '.flags % 2') == 1 ]]; }
 balance() { trustline "$1" "$2" | jq -r '.balance // "0"'; }
 
-# The fee covers the largest transaction built here (seven operations).
+# The fee covers the largest transaction built here (eight operations).
 new_tx() {
   local operation=$1 source=$2
   shift 2
@@ -82,6 +97,17 @@ add_operation() {
   local tx=$1 operation=$2 source=$3
   shift 3
   stellar tx operation add "$operation" --source-account "$source" --build-only "$@" "$tx"
+}
+
+# issuer_operation <transaction source> <operation> [options]: the transaction
+# belongs to one account and its only operation to the issuer. This is how the
+# compliance service works: it never uses the issuer's sequence number.
+issuer_operation() {
+  local operation=$2 source
+  source=$(address "$1")
+  shift 2
+  new_tx "$operation" "$source" "$@" | stellar tx decode \
+    | jq -c --arg issuer "$(address issuer)" '.tx.tx.operations[0].source_account = $issuer' | stellar tx encode
 }
 
 record() { printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "$3" >> "$LOG"; }
@@ -126,4 +152,25 @@ expect_failure() {
   fi
   record "$label" "$code" "$hash"
   info "$label: rejected with $code ($hash)"
+}
+
+# Public addresses only. verify.sh needs nothing else, so anyone can run it.
+weighted() {
+  local weight=$1 role
+  shift
+  for role in "$@"; do
+    jq -n --arg role "$role" --arg key "$(address "$role")" --argjson weight "$weight" \
+      '{role: $role, key: $key, weight: $weight}'
+  done
+}
+issuer_signers() {
+  {
+    weighted "$OPERATIONAL_WEIGHT" "${OPERATIONAL_KEYS[@]}"
+    weighted "$COLD_WEIGHT" "${COLD_KEYS[@]}"
+    weighted "$COMPLIANCE_WEIGHT" compliance
+  } | jq -s .
+}
+issuer_thresholds() {
+  jq -nc --argjson low "$ISSUER_LOW" --argjson medium "$ISSUER_MEDIUM" --argjson high "$ISSUER_HIGH" \
+    '{low: $low, medium: $medium, high: $high}'
 }
