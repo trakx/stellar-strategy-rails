@@ -32,6 +32,17 @@ gh attestation verify reference_value_oracle.wasm --repo trakx/stellar-strategy-
   --signer-workflow trakx/stellar-strategy-rails/.github/workflows/release.yml
 ```
 
+### A local build can have another hash
+
+The compiler orders the functions of the contract differently on an arm64 and on an amd64 machine. The same source, lock file and compiler then give two files of the same size with the same functions, but with different hashes. For v0.1.0:
+
+| Built on | SHA-256 |
+|---|---|
+| amd64: the GitHub runners, and so the release | `fc661d7b7af8f83da5c19ebcb8252281c523b001da8e64c4bd23d58c8f1ef897` |
+| arm64: an Apple Silicon Mac | `9d8d9fe348c03a0798ba2bc1047ba14a7de4f3402f3059316bd7ca5d664eb13b` |
+
+To reproduce the hash of a release, build its tag with `make build` on an amd64 machine. On stage, only the binary of the release is deployed, so this affects dev only.
+
 ## Deploy
 
 ```sh
@@ -46,7 +57,7 @@ The first command deploys the binary of the release, never a local build, to two
 
 They are separate because an override leaves an invented value in the contract, and the next real value would then be out of bound.
 
-The tag, WASM hash, address, transaction and date of each deployment go to `deployments/testnet-stage-oracle.json`. Running the command twice does not deploy twice. The second command compares the network with that file. It uses no key, so anyone can run it.
+The tag, WASM hash, address, transaction and date of each deployment go to [`deployments/testnet-stage-oracle.json`](../../deployments/testnet-stage-oracle.json). Running the command twice does not deploy twice. The second command compares the network with that file. It uses no key, so anyone can run it.
 
 On dev, `make build testnet-oracle` deploys the local build to one contract, `checks`.
 
@@ -67,6 +78,8 @@ make testnet-oracle-checks ENVIRONMENT=stage
 | Override to 150 | Admin and co-admin | Accepted, the event says `overridden: true` |
 
 It takes about ten minutes, because "out of bound" is only checked once the minimum interval has passed. After each rejection the script also checks that the stored value did not change.
+
+Record the hashes in [`docs/evidence/`](../evidence/1.2-oracle.md).
 
 The CLI does not send a call that fails its simulation. The script prepares each transaction when the call would succeed, or with a missing signature, so that the network itself rejects it and the hash has an explorer page.
 
