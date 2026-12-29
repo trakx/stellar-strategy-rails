@@ -79,6 +79,8 @@ make build-upgrade testnet-oracle-upgrade    # announce
 make testnet-oracle-upgrade                  # 24 hours later: apply
 ```
 
+Both commands use the latest deployment. If there is a newer one by the time the delay ends, add `CONTRACT=<address>`.
+
 ## Before mainnet
 
 - [ ] Set the maximum change and the minimum interval **together**, from the strategy's price history. With a short interval, a stolen publisher key can move the price in many small jumps: with the testnet values, 20% every 10 minutes.

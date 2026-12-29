@@ -44,6 +44,7 @@ DOCKER_RUN = docker run --rm -t \
 ENVIRONMENT ?= dev
 RUN ?= 1
 TAG ?=
+CONTRACT ?=
 
 # Keys are written to .stellar/, which Git ignores.
 TESTNET_RUN = docker run --rm -t \
@@ -122,7 +123,7 @@ testnet-oracle-checks: image
 	$(TESTNET_RUN) scripts/testnet/oracle-checks.sh
 
 testnet-oracle-upgrade: image
-	$(TESTNET_RUN) scripts/testnet/oracle-upgrade.sh
+	$(TESTNET_RUN) scripts/testnet/oracle-upgrade.sh $(CONTRACT)
 
 clean:
 	docker volume rm -f soroban-target soroban-cargo-registry

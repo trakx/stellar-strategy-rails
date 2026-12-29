@@ -4,10 +4,12 @@
 # new code is the same source with another build label (make build-upgrade), so
 # only the hash differs. The second run applies what was announced, not a new
 # build.
+#
+#   oracle-upgrade.sh [contract]   by default, the latest deployment
 source "$(dirname "$0")/oracle-lib.sh"
 [[ "$ENVIRONMENT" == dev ]] || die "the upgrade test runs on dev only"
 
-oracle=$(oracle_address checks)
+oracle=${1:-$(oracle_address checks)}
 label() { echo "$1 (${oracle:0:8})"; }
 live_hash() { stellar contract info hash --quiet --id "$oracle"; }
 
