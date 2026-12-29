@@ -241,8 +241,15 @@ impl ReferenceValueOracle {
     /// Without this, a key known to be compromised could never be retired: it
     /// could not act alone, but it would remain one half of the pair forever.
     // Scout: publishes `GovernanceUpdated`. `admin` is the address to store, not
-    // the caller: `require_governance` controls the access.
-    #[scout_allow(storage_change_events, unnecessary_admin_parameter)]
+    // the caller: `require_governance` controls the access. A new admin must sign,
+    // but the detector accepts only a signature on every path, which would abort
+    // when the admin stays. The tests `set_governance_replaces_*` and
+    // `set_governance_rejects_a_new_key_that_did_not_sign` prove the rule.
+    #[scout_allow(
+        storage_change_events,
+        unnecessary_admin_parameter,
+        missing_new_admin_auth
+    )]
     pub fn set_governance(env: Env, admin: Address, co_admin: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin, &co_admin, &publisher(&env))?;
