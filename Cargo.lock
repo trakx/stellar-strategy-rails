@@ -1347,6 +1347,7 @@ dependencies = [
 name = "reference-value-oracle"
 version = "0.1.0"
 dependencies = [
+ "scout-utils",
  "soroban-sdk",
 ]
 
@@ -1408,6 +1409,17 @@ dependencies = [
  "ref-cast",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "scout-utils"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "653fb201f7075c151b42a43050a4ec0a09be5f267e8223063969467e92e142ae"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -32,6 +32,7 @@ mod types;
 
 pub use types::*;
 
+use scout_utils::scout_allow;
 use soroban_sdk::{contract, contractimpl, Address, BytesN, ContractExecutable, Env, Vec};
 
 /// Ledgers in a day, at Stellar's ~5 second close time.
@@ -114,7 +115,10 @@ impl ReferenceValueOracle {
     /// subject to every validation rule including the deviation bound.
     ///
     /// `timestamp` is the effective time of the valuation, not the time of the
-    /    pub fn submit_reference_value(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
+    /// call; it is trimmed to the feed's resolution before being stored.
+    // Scout: `record_reference_value` publishes `ReferenceValueUpdated`.
+    #[scout_allow(storage_change_events)]
+    pub fn submit_reference_value(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
         publisher(&env).require_auth();
         record_reference_value(&env, price, timestamp, false)
     }
@@ -131,7 +135,11 @@ impl ReferenceValueOracle {
     /// would otherwise keep the feed mispriced for the rest of the interval.
     /// The two signatures are the spam control here; the rate limit protects
     /// the single-key publisher path, which this is not. Monotonicity and the
-    /    pub fn submit_reference_value_override(
+    /// timestamp checks still apply.
+    // Scout: `record_reference_value` publishes `ReferenceValueUpdated`, with
+    // `overridden: true`.
+    #[scout_allow(storage_change_events)]
+    pub fn submit_reference_value_override(
         env: Env,
         price: i128,
         timestamp: u64,
@@ -193,7 +201,10 @@ impl ReferenceValueOracle {
     // --- Administration ----------------------------------------------------
 
     /// Retune risk parameters without redeploying. Applies to subsequent
-    /    pub fn set_config(env: Env, config: OracleConfig) -> Result<(), Error> {
+    /// submissions only; records already accepted are never revisited.
+    // Scout: publishes `ConfigUpdated`.
+    #[scout_allow(storage_change_events)]
+    pub fn set_config(env: Env, config: OracleConfig) -> Result<(), Error> {
         require_governance(&env);
         validate_config(&config)?;
         let storage = env.storage().instance();
@@ -210,7 +221,10 @@ impl ReferenceValueOracle {
     /// does: a single key able to install its own publisher could publish any
     /// value through `submit_reference_value`, reaching the outcome the
     /// override path is meant to gate. Rotation stays immediate rather than
-    /    pub fn set_publisher(env: Env, publisher: Address) -> Result<(), Error> {
+    /// timelocked, because its urgent case is a suspected key compromise.
+    // Scout: publishes `PublisherUpdated`.
+    #[scout_allow(storage_change_events)]
+    pub fn set_publisher(env: Env, publisher: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin(&env), &co_admin(&env), &publisher)?;
         let storage = env.storage().instance();
@@ -225,7 +239,11 @@ impl ReferenceValueOracle {
     /// and leave the contract without governance.
     ///
     /// Without this, a key known to be compromised could never be retired: it
-    /    pub fn set_governance(env: Env, admin: Address, co_admin: Address) -> Result<(), Error> {
+    /// could not act alone, but it would remain one half of the pair forever.
+    // Scout: publishes `GovernanceUpdated`. `admin` is the address to store, not
+    // the caller: `require_governance` controls the access.
+    #[scout_allow(storage_change_events, unnecessary_admin_parameter)]
+    pub fn set_governance(env: Env, admin: Address, co_admin: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin, &co_admin, &publisher(&env))?;
         // A key that stays has already signed above, and `require_auth` aborts
@@ -248,7 +266,10 @@ impl ReferenceValueOracle {
 
     /// Announce an upgrade. It becomes applicable only after the configured
     /// timelock, and the announcement is on-chain, so holders can observe — and
-    /    pub fn schedule_upgrade(env: Env, wasm_hash: BytesN<32>) -> Result<(), Error> {
+    /// if they wish, exit — before any change activates.
+    // Scout: publishes `UpgradeScheduled`.
+    #[scout_allow(storage_change_events)]
+    pub fn schedule_upgrade(env: Env, wasm_hash: BytesN<32>) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
         if storage.has(&DataKey::PendingUpgrade) {
@@ -276,6 +297,8 @@ impl ReferenceValueOracle {
         Ok(())
     }
 
+    // Scout: publishes `UpgradeCancelled`.
+    #[scout_allow(storage_change_events)]
     pub fn cancel_upgrade(env: Env) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
@@ -290,6 +313,8 @@ impl ReferenceValueOracle {
         Ok(())
     }
 
+    // Scout: publishes `UpgradeApplied`.
+    #[scout_allow(storage_change_events)]
     pub fn apply_upgrade(env: Env) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
@@ -370,7 +395,12 @@ impl PriceFeedTrait for ReferenceValueOracle {
             .map(|record| to_price_data(&record))
     }
 
-    /    fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
+    /// The last `records` price points, most recent first.
+    // Scout: `out` is a vector in memory, no longer than the stored history (at
+    // most `MAX_HISTORY_SIZE`). The loop condition keeps `index` above zero before
+    // the subtraction.
+    #[scout_allow(dos_unexpected_revert_with_storage, integer_overflow_or_underflow)]
+    fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
         if asset != quote(&env) || records == 0 {
             return None;
         }
@@ -399,7 +429,11 @@ impl PriceFeedTrait for ReferenceValueOracle {
 // --- Internals -------------------------------------------------------------
 
 /// The single write path. Every rule is enforced here, and any violation
-/fn record_reference_value(
+/// returns before a byte of state is written or an event is emitted.
+// Scout: both callers require a signature first, and the history is trimmed to
+// `history_size`, at most `MAX_HISTORY_SIZE`, before it is stored.
+#[scout_allow(dos_unexpected_revert_with_storage, dynamic_storage)]
+fn record_reference_value(
     env: &Env,
     price: i128,
     timestamp: u64,
@@ -472,14 +506,22 @@ impl PriceFeedTrait for ReferenceValueOracle {
 /// overflow; scaling to basis points can, for a Reference Value far beyond any
 /// plausible value. That is treated as a breach rather than a panic — the
 /// publisher's `price` is an unvalidated `i128`, and a typed rejection is the
-/fn within_deviation_bound(previous: i128, current: i128, max_bps: u32) -> bool {
+/// correct response to a nonsensical one.
+// Scout: `record_reference_value` accepts only positive prices, so the difference
+// fits in `i128` and the divisor is never zero.
+#[scout_allow(integer_overflow_or_underflow)]
+fn within_deviation_bound(previous: i128, current: i128, max_bps: u32) -> bool {
     match (current - previous).abs().checked_mul(BPS_DENOMINATOR) {
         Some(scaled) => scaled / previous <= max_bps as i128,
         None => false,
     }
 }
 
-/fn trim(timestamp: u64, resolution: u32) -> u64 {
+/// SEP-40 tick: `floor(timestamp / resolution) * resolution`.
+// Scout: `validate_feed` refuses a zero resolution, and a remainder is never larger
+// than the number it comes from.
+#[scout_allow(integer_overflow_or_underflow)]
+fn trim(timestamp: u64, resolution: u32) -> u64 {
     timestamp - (timestamp % resolution as u64)
 }
 
@@ -541,22 +583,32 @@ fn history(env: &Env) -> Vec<ReferenceValueRecord> {
         .unwrap_or_else(|| Vec::new(env))
 }
 
+// Scout: the constructor always stores `Config`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn config(env: &Env) -> OracleConfig {
     env.storage().instance().get(&DataKey::Config).unwrap()
 }
 
+// Scout: the constructor always stores `Admin`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn admin(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::Admin).unwrap()
 }
 
+// Scout: the constructor always stores `CoAdmin`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn co_admin(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::CoAdmin).unwrap()
 }
 
+// Scout: the constructor always stores `Publisher`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn publisher(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::Publisher).unwrap()
 }
 
+// Scout: the constructor always stores `Feed`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn feed(env: &Env) -> FeedDefinition {
     env.storage().instance().get(&DataKey::Feed).unwrap()
 }

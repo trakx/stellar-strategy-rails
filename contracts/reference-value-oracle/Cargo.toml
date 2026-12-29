@@ -12,6 +12,8 @@ crate-type = ["lib", "cdylib"]
 doctest = false
 
 [dependencies]
+# Marks the accepted Scout findings. Its only macro returns the code unchanged.
+scout-utils = "=0.1.0"
 soroban-sdk = { workspace = true }
 
 [dev-dependencies]
