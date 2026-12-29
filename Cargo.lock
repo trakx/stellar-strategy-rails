@@ -1908,6 +1908,7 @@ dependencies = [
 name = "test-contract-account"
 version = "0.1.0"
 dependencies = [
+ "scout-utils",
  "soroban-sdk",
 ]
 

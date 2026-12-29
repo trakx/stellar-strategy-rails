@@ -4,6 +4,7 @@
 //! receives can only leave through a clawback. It is not the investor account
 //! specified in `docs/ARCHITECTURE.md`.
 
+use scout_utils::scout_allow;
 use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contracterror, contractimpl,
@@ -26,6 +27,9 @@ impl CustomAccountInterface for TestContractAccount {
     type Signature = Val;
     type Error = Error;
 
+    // Scout: refusing every call is the purpose of this test account, so there is
+    // no `Ok` to return.
+    #[scout_allow(unused_return_enum)]
     fn __check_auth(
         _env: Env,
         _signature_payload: Hash<32>,
