@@ -11,6 +11,10 @@ crates=/scout-audit/apps/cargo-scout-audit/crates
 sed -i 's/\.arg("dylint-link")/.args(["--locked", "dylint-link@6.3.0"])/' "$crates/cargo-scout-audit/build.rs"
 grep -q 'dylint-link@6.3.0' "$crates/cargo-scout-audit/build.rs"
 
+# Scout also builds its driver without a lock file. Prefer the dependency versions
+# that its compiler supports.
+export CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback
+
 # Scout hides the compiler errors of this helper. Build it first to see them.
 (cd "$crates/scout-driver" && cargo build --release --quiet)
 cd /scoutme
