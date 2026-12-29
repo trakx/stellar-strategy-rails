@@ -208,9 +208,8 @@ fn constructor_rejects_an_out_of_range_reference_value_scale() {
 
 #[test]
 fn constructor_rejects_an_address_holding_two_roles() {
-    // `require_auth` twice on one address is satisfied by a single signature,
-    // so a shared address would collapse the 2-of-2 with nothing to show for
-    // it.
+    // `require_auth` aborts when it is called twice for one address in the same
+    // call, so one address as both signers would block governance for good.
     let env = Env::default();
     let shared = Address::generate(&env);
     let other = Address::generate(&env);
@@ -768,6 +767,141 @@ fn set_governance_rotates_both_keys_under_both_signatures() {
         client.mock_all_auths().try_set_publisher(&new_admin),
         Err(Ok(Error::RolesNotDistinct))
     );
+}
+
+/// A `set_governance` signed by exactly these addresses.
+fn rotation_signed_by(
+    setup: &Setup,
+    signers: &[&Address],
+    admin: &Address,
+    co_admin: &Address,
+) -> bool {
+    let invoke = MockAuthInvoke {
+        contract: &setup.contract_id,
+        fn_name: "set_governance",
+        args: (admin.clone(), co_admin.clone()).into_val(&setup.env),
+        sub_invokes: &[],
+    };
+    let auths: std::vec::Vec<MockAuth> = signers
+        .iter()
+        .map(|address| MockAuth {
+            address,
+            invoke: &invoke,
+        })
+        .collect();
+    let accepted = setup
+        .client()
+        .mock_auths(&auths)
+        .try_set_governance(admin, co_admin)
+        .is_ok();
+    let stored = (setup.client().admin(), setup.client().co_admin());
+    if accepted {
+        assert_eq!(stored, (admin.clone(), co_admin.clone()));
+    } else {
+        assert_eq!(stored, (setup.admin.clone(), setup.co_admin.clone()));
+    }
+    accepted
+}
+
+#[test]
+fn set_governance_replaces_both_keys_when_all_four_sign() {
+    let setup = Setup::new();
+    let (admin, co_admin) = (Address::generate(&setup.env), Address::generate(&setup.env));
+    let signers = [&setup.admin, &setup.co_admin, &admin, &co_admin];
+    assert!(rotation_signed_by(&setup, &signers, &admin, &co_admin));
+}
+
+#[test]
+fn set_governance_replaces_only_the_admin() {
+    let setup = Setup::new();
+    let admin = Address::generate(&setup.env);
+    let signers = [&setup.admin, &setup.co_admin, &admin];
+    assert!(rotation_signed_by(
+        &setup,
+        &signers,
+        &admin,
+        &setup.co_admin
+    ));
+}
+
+#[test]
+fn set_governance_replaces_only_the_co_admin() {
+    let setup = Setup::new();
+    let co_admin = Address::generate(&setup.env);
+    let signers = [&setup.admin, &setup.co_admin, &co_admin];
+    assert!(rotation_signed_by(
+        &setup,
+        &signers,
+        &setup.admin,
+        &co_admin
+    ));
+}
+
+#[test]
+fn set_governance_swaps_the_roles_with_the_two_current_signatures() {
+    let setup = Setup::new();
+    let signers = [&setup.admin, &setup.co_admin];
+    assert!(rotation_signed_by(
+        &setup,
+        &signers,
+        &setup.co_admin,
+        &setup.admin
+    ));
+}
+
+#[test]
+fn set_governance_rejects_a_new_key_that_did_not_sign() {
+    let setup = Setup::new();
+    let (current_admin, current_co_admin) = (&setup.admin, &setup.co_admin);
+    let (admin, co_admin) = (Address::generate(&setup.env), Address::generate(&setup.env));
+
+    for (signers, new_admin, new_co_admin) in [
+        // Both keys are new, and one or both did not sign.
+        (
+            std::vec![current_admin, current_co_admin],
+            &admin,
+            &co_admin,
+        ),
+        (
+            std::vec![current_admin, current_co_admin, &admin],
+            &admin,
+            &co_admin,
+        ),
+        (
+            std::vec![current_admin, current_co_admin, &co_admin],
+            &admin,
+            &co_admin,
+        ),
+        // Only one key is new, and it did not sign.
+        (
+            std::vec![current_admin, current_co_admin],
+            &admin,
+            current_co_admin,
+        ),
+        (
+            std::vec![current_admin, current_co_admin],
+            current_admin,
+            &co_admin,
+        ),
+        // The new keys cannot do it without both current ones.
+        (
+            std::vec![current_admin, &admin, &co_admin],
+            &admin,
+            &co_admin,
+        ),
+        (
+            std::vec![current_co_admin, &admin, &co_admin],
+            &admin,
+            &co_admin,
+        ),
+    ] {
+        assert!(!rotation_signed_by(
+            &setup,
+            &signers,
+            new_admin,
+            new_co_admin
+        ));
+    }
 }
 
 #[test]

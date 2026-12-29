@@ -46,7 +46,7 @@ others in.
 |---|---|
 | `src/types.rs` | Data structures, the list of possible errors, event definitions. No logic. |
 | `src/lib.rs` | The contract: the functions a transaction can call, and the private helpers they share. |
-| `src/test.rs` | 31 tests. Longer than the contract, deliberately — most assert that a bad submission is refused. |
+| `src/test.rs` | 36 tests. Longer than the contract, deliberately — most assert that a bad submission is refused. |
 
 The first line of `lib.rs` is `#![no_std]`: build without Rust's standard
 library. There is no operating system inside a WebAssembly contract — no files,
@@ -248,10 +248,9 @@ point.
 ## Who is allowed to do what
 
 Three roles, held by three addresses the constructor refuses to let overlap.
-That refusal matters: `require_auth()` called twice on the same address is
-satisfied by a single signature, so one address in two roles would quietly turn
-a two-signature rule into a one-signature rule with nothing on the surface to
-show it.
+That refusal matters: `require_auth()` aborts when it is called twice for the
+same address in one call, so one address as both signers would block every
+governance action for good.
 
 | Action | Publisher | Admin alone | Both signers |
 |---|---|---|---|
@@ -259,7 +258,7 @@ show it.
 | `submit_reference_value_override` | no | no | yes |
 | `set_config` | no | no | yes |
 | `set_publisher` | no | no | yes |
-| `set_governance` | no | no | yes |
+| `set_governance` | no | no | yes, and each new key |
 | `schedule` / `apply` / `cancel_upgrade` | no | no | yes |
 | `extend_ttl` | anyone | | |
 
@@ -318,7 +317,7 @@ The toolchain is a Docker image, so reviewing the contract needs no Rust on your
 machine.
 
 ```
-make test     # 31 unit tests
+make test     # 36 unit tests
 make build    # release .wasm for wasm32v1-none
 make check    # fmt + clippy (warnings denied) + tests
 ```

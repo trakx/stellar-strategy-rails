@@ -84,8 +84,8 @@ impl ReferenceValueOracle {
     ///
     /// `admin` and `co_admin` are the two governance signers: every privileged
     /// action requires both. They must be distinct from each other and from the
-    /// publisher — the same address in two roles would silently collapse the
-    /// 2-of-2 into a single signature.
+    /// publisher: with one address as both signers, every governance call aborts
+    /// and governance is lost.
     pub fn __constructor(
         env: Env,
         admin: Address,
@@ -114,8 +114,7 @@ impl ReferenceValueOracle {
     /// subject to every validation rule including the deviation bound.
     ///
     /// `timestamp` is the effective time of the valuation, not the time of the
-    /// call; it is trimmed to the feed's resolution before being stored.
-    pub fn submit_reference_value(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
+    /    pub fn submit_reference_value(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
         publisher(&env).require_auth();
         record_reference_value(&env, price, timestamp, false)
     }
@@ -132,8 +131,7 @@ impl ReferenceValueOracle {
     /// would otherwise keep the feed mispriced for the rest of the interval.
     /// The two signatures are the spam control here; the rate limit protects
     /// the single-key publisher path, which this is not. Monotonicity and the
-    /// timestamp checks still apply.
-    pub fn submit_reference_value_override(
+    /    pub fn submit_reference_value_override(
         env: Env,
         price: i128,
         timestamp: u64,
@@ -195,8 +193,7 @@ impl ReferenceValueOracle {
     // --- Administration ----------------------------------------------------
 
     /// Retune risk parameters without redeploying. Applies to subsequent
-    /// submissions only; records already accepted are never revisited.
-    pub fn set_config(env: Env, config: OracleConfig) -> Result<(), Error> {
+    /    pub fn set_config(env: Env, config: OracleConfig) -> Result<(), Error> {
         require_governance(&env);
         validate_config(&config)?;
         let storage = env.storage().instance();
@@ -213,8 +210,7 @@ impl ReferenceValueOracle {
     /// does: a single key able to install its own publisher could publish any
     /// value through `submit_reference_value`, reaching the outcome the
     /// override path is meant to gate. Rotation stays immediate rather than
-    /// timelocked, because its urgent case is a suspected key compromise.
-    pub fn set_publisher(env: Env, publisher: Address) -> Result<(), Error> {
+    /    pub fn set_publisher(env: Env, publisher: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin(&env), &co_admin(&env), &publisher)?;
         let storage = env.storage().instance();
@@ -224,13 +220,22 @@ impl ReferenceValueOracle {
         Ok(())
     }
 
-    /// Rotate the governance keys themselves, signed by both outgoing ones.
+    /// Rotate the governance keys themselves, signed by both outgoing ones and
+    /// by every address that joins, so that a wrong address cannot take over
+    /// and leave the contract without governance.
     ///
     /// Without this, a key known to be compromised could never be retired: it
-    /// could not act alone, but it would remain one half of the pair forever.
-    pub fn set_governance(env: Env, admin: Address, co_admin: Address) -> Result<(), Error> {
+    /    pub fn set_governance(env: Env, admin: Address, co_admin: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin, &co_admin, &publisher(&env))?;
+        // A key that stays has already signed above, and `require_auth` aborts
+        // when it is called twice for one address in the same call.
+        let outgoing = [self::admin(&env), self::co_admin(&env)];
+        for incoming in [&admin, &co_admin] {
+            if !outgoing.contains(incoming) {
+                incoming.require_auth();
+            }
+        }
         let storage = env.storage().instance();
         storage.set(&DataKey::Admin, &admin);
         storage.set(&DataKey::CoAdmin, &co_admin);
@@ -243,8 +248,7 @@ impl ReferenceValueOracle {
 
     /// Announce an upgrade. It becomes applicable only after the configured
     /// timelock, and the announcement is on-chain, so holders can observe — and
-    /// if they wish, exit — before any change activates.
-    pub fn schedule_upgrade(env: Env, wasm_hash: BytesN<32>) -> Result<(), Error> {
+    /    pub fn schedule_upgrade(env: Env, wasm_hash: BytesN<32>) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
         if storage.has(&DataKey::PendingUpgrade) {
@@ -366,8 +370,7 @@ impl PriceFeedTrait for ReferenceValueOracle {
             .map(|record| to_price_data(&record))
     }
 
-    /// The last `records` price points, most recent first.
-    fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
+    /    fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
         if asset != quote(&env) || records == 0 {
             return None;
         }
@@ -396,8 +399,7 @@ impl PriceFeedTrait for ReferenceValueOracle {
 // --- Internals -------------------------------------------------------------
 
 /// The single write path. Every rule is enforced here, and any violation
-/// returns before a byte of state is written or an event is emitted.
-fn record_reference_value(
+/fn record_reference_value(
     env: &Env,
     price: i128,
     timestamp: u64,
@@ -470,16 +472,14 @@ fn record_reference_value(
 /// overflow; scaling to basis points can, for a Reference Value far beyond any
 /// plausible value. That is treated as a breach rather than a panic — the
 /// publisher's `price` is an unvalidated `i128`, and a typed rejection is the
-/// correct response to a nonsensical one.
-fn within_deviation_bound(previous: i128, current: i128, max_bps: u32) -> bool {
+/fn within_deviation_bound(previous: i128, current: i128, max_bps: u32) -> bool {
     match (current - previous).abs().checked_mul(BPS_DENOMINATOR) {
         Some(scaled) => scaled / previous <= max_bps as i128,
         None => false,
     }
 }
 
-/// SEP-40 tick: `floor(timestamp / resolution) * resolution`.
-fn trim(timestamp: u64, resolution: u32) -> u64 {
+/fn trim(timestamp: u64, resolution: u32) -> u64 {
     timestamp - (timestamp % resolution as u64)
 }
 
@@ -507,8 +507,8 @@ fn validate_config(config: &OracleConfig) -> Result<(), Error> {
 }
 
 /// The three roles must be held by three different addresses. `require_auth`
-/// called twice on one address is satisfied by one signature, so a shared
-/// address would turn the 2-of-2 into a 1-of-1 with no outward sign.
+/// aborts when it is called twice for one address in the same call, so one
+/// address as both signers would block governance for good.
 fn validate_roles(admin: &Address, co_admin: &Address, publisher: &Address) -> Result<(), Error> {
     if admin == co_admin || admin == publisher || co_admin == publisher {
         return Err(Error::RolesNotDistinct);

@@ -72,7 +72,7 @@ The trustline limit protects against mistakes. The payment key can raise it alon
 | Key | Can do |
 |---|---|
 | `oracle-publisher` | Publish a value inside the limits |
-| `oracle-admin` with `oracle-co-admin` | Settings, override, upgrade, and replacing any of the three keys |
+| `oracle-admin` with `oracle-co-admin` | Settings, override, upgrade, and replacing any of the three keys. A new governance key must sign too |
 
 Neither governance key acts alone, so losing one of them blocks governance. On testnet, deploy the oracle again, as described in [oracle.md](oracle.md).
 

@@ -22,7 +22,7 @@ No local Rust or Stellar toolchain is required; the Docker image *is* the
 toolchain.
 
 ```
-make test         # 31 unit tests
+make test         # 36 unit tests
 make build        # release .wasm for wasm32v1-none
 make check-names  # public names of the built contract
 make lint         # clippy, warnings denied
@@ -68,7 +68,7 @@ bounds governance has set.
 | `reference_value_age()` / `is_stale()` | — | Staleness, for the consumer's pause decision |
 | `set_config(config)` | governance | Retune risk parameters without a redeploy |
 | `set_publisher(publisher)` | governance | Rotate the operational publishing key |
-| `set_governance(admin, co_admin)` | governance | Rotate the governance keys themselves |
+| `set_governance(admin, co_admin)` | governance, and each new key | Rotate the governance keys themselves |
 | `schedule_upgrade` / `apply_upgrade` / `cancel_upgrade` | governance | Governed upgrade behind a timelock |
 | `extend_ttl()` | — | Permissionless state-rent maintenance |
 
@@ -127,10 +127,11 @@ own publisher with `set_publisher`, or widen `max_deviation_bps` with
 `submit_reference_value` — the override's outcome without the override's
 approval. So `require_governance` gates configuration, key rotation, the
 override and upgrades alike, and the three roles must be held by three distinct
-addresses: `require_auth()` called twice on one address is satisfied by a single
-signature, which would collapse the 2-of-2 with nothing to show for it.
+addresses: `require_auth()` aborts when it is called twice for one address in the
+same call, so one address as both signers would block governance for good.
 `set_governance` lets the pair rotate itself, so a key known to be compromised
-can actually be retired.
+can actually be retired. Every address that joins must sign too, so a wrong one
+cannot take over and leave the contract without governance.
 
 **Some bounds are the contract's to keep, not governance's.** `upgrade_timelock`
 is clamped between 24 hours and 90 days — zero would let an upgrade be announced
