@@ -15,6 +15,14 @@
 #   make testnet-refill TARGET=5000
 #   make testnet-test-rules   allowed and forbidden cases, dev only
 #
+# Testnet oracle (docs/runbooks/oracle.md). On stage, TAG is the release to deploy:
+#
+#   make testnet-oracle ENVIRONMENT=stage TAG=v0.1.0
+#   make testnet-verify-oracle    compare the chain with the deployment file
+#   make testnet-oracle-checks    rejections and override, about ten minutes
+#   make build-upgrade testnet-oracle-upgrade   dev only: announce the upgrade
+#   make testnet-oracle-upgrade                 24 hours later: apply it
+#
 # The cargo registry and the target directory live in named volumes, so
 # rebuilds are incremental and no root-owned files land in the working tree.
 
@@ -31,6 +39,7 @@ DOCKER_RUN = docker run --rm -t \
 
 ENVIRONMENT ?= dev
 RUN ?= 1
+TAG ?=
 
 # Keys are written to .stellar/, which Git ignores.
 TESTNET_RUN = docker run --rm -t \
@@ -39,8 +48,9 @@ TESTNET_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
 	-w /work $(IMAGE)
 
-.PHONY: image test build check-names fmt fmt-check lint lint-scripts check clean \
-	testnet-setup testnet-verify testnet-refill testnet-test-rules
+.PHONY: image test build build-upgrade check-names fmt fmt-check lint lint-scripts check clean \
+	testnet-setup testnet-verify testnet-refill testnet-test-rules \
+	testnet-oracle testnet-verify-oracle testnet-oracle-checks testnet-oracle-upgrade
 
 image:
 	@docker build -q -f docker/Dockerfile -t $(IMAGE) . >/dev/null
@@ -50,6 +60,11 @@ test: image
 
 build: image
 	$(DOCKER_RUN) stellar contract build --locked --meta source_repo=$(SOURCE_REPO) --out-dir artifacts
+
+# The same source with another label, so with another hash: the new code of the
+# upgrade test. Build it before announcing.
+build-upgrade: image
+	$(DOCKER_RUN) stellar contract build --locked --meta source_repo=$(SOURCE_REPO) --meta build=upgrade-test --out-dir artifacts/upgrade
 
 check-names: image
 	$(DOCKER_RUN) scripts/check-names.sh $(WASMS)
@@ -82,6 +97,19 @@ testnet-refill: image
 
 testnet-test-rules: image
 	$(TESTNET_RUN) scripts/testnet/test-rules.sh
+
+testnet-oracle: image
+	$(TESTNET_RUN) scripts/testnet/01-accounts.sh
+	$(TESTNET_RUN) scripts/testnet/05-oracle.sh $(TAG)
+
+testnet-verify-oracle: image
+	$(TESTNET_RUN) scripts/testnet/verify-oracle.sh
+
+testnet-oracle-checks: image
+	$(TESTNET_RUN) scripts/testnet/oracle-checks.sh
+
+testnet-oracle-upgrade: image
+	$(TESTNET_RUN) scripts/testnet/oracle-upgrade.sh
 
 clean:
 	docker volume rm -f soroban-target soroban-cargo-registry

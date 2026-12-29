@@ -22,6 +22,7 @@ The rails are strategy-agnostic: once validated with EDO, additional tokenized p
 - [Naming](docs/NAMING.md) — the names in the architecture and the current names in the code.
 - [ReferenceValueOracle contract](contracts/reference-value-oracle/README.md) — interface, specification traceability and design notes for the first Soroban contract.
 - [Reading the ReferenceValueOracle](docs/REFERENCE_VALUE_ORACLE_TOUR.md) — a walkthrough of the contract for engineers new to Rust or Soroban.
+- Runbooks (testnet): [token](docs/runbooks/token-issuance.md), [oracle](docs/runbooks/oracle.md), [keys](docs/runbooks/key-management.md).
 
 ## Contracts
 

@@ -65,6 +65,17 @@ The trustline limit protects against mistakes. The payment key can raise it alon
 - **Tranche 2:** review the limit before redemptions start. Redeemed tokens return to this account; at the limit they are rejected and the redemption is blocked.
 - **Before mainnet:** set the cap from the expected volume.
 
+## Oracle keys
+
+`oracle-admin`, `oracle-co-admin` and `oracle-publisher` are three separate accounts, not signers of the token accounts. The contract refuses the same address in two roles.
+
+| Key | Can do |
+|---|---|
+| `oracle-publisher` | Publish a value inside the limits |
+| `oracle-admin` with `oracle-co-admin` | Settings, override, upgrade, and replacing any of the three keys |
+
+Neither governance key acts alone, so losing one of them blocks governance. On testnet, deploy the oracle again, as described in [oracle.md](oracle.md).
+
 ## Key storage
 
 On testnet, every key is a file in `.stellar/` on the machine that ran the scripts, readable by its user only and ignored by Git. **The "cold" keys are cold in name only.** This tests the weights, not the custody.
@@ -90,4 +101,6 @@ If the remaining keys cannot reach the high threshold, the signers can no longer
 - [ ] Distribution weights and thresholds, and the accepted risk on the payment key
 - [ ] Balance cap and trustline limit
 - [ ] Alerts: balance above the cap, limit changes, flag changes, administrator changes
+- [ ] Oracle governance: the architecture gives both signatures to the issuer's multisig, while testnet uses two separate keys
+- [ ] Oracle maximum change and minimum interval, set together: see [oracle.md](oracle.md)
 - [ ] Where each key is kept, and by whom
