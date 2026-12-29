@@ -35,4 +35,18 @@ RUN set -eu; \
     tar -xzf /tmp/stellar.tar.gz -C /usr/local/bin stellar; \
     rm /tmp/stellar.tar.gz
 
+# Pinned cargo-audit, verified against the digests published with the release.
+ARG CARGO_AUDIT_VERSION=0.23.0
+RUN set -eu; \
+    case "$(uname -m)" in \
+      x86_64)  sha=b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59 ;; \
+      aarch64) sha=00eff3158429b9629abe8748e971f29f99ee53d4cff54a25072cbb15167bdda8 ;; \
+      *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    name="cargo-audit-$(uname -m)-unknown-linux-gnu-v${CARGO_AUDIT_VERSION}"; \
+    curl -fsSLo /tmp/cargo-audit.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/${name}.tgz"; \
+    echo "${sha}  /tmp/cargo-audit.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/cargo-audit.tgz -C /usr/local/bin --strip-components=1 "${name}/cargo-audit"; \
+    rm /tmp/cargo-audit.tgz
+
 WORKDIR /work

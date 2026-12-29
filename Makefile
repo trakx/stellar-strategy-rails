@@ -7,6 +7,7 @@
 #   make lint    clippy, warnings denied
 #   make lint-scripts    shellcheck on the scripts
 #   make scout   Scout static analysis, fails on any finding
+#   make audit   known vulnerabilities in the dependencies
 #
 # Testnet token (docs/runbooks/token-issuance.md). ENVIRONMENT is dev or stage,
 # and a new RUN number starts again with a new issuer:
@@ -51,7 +52,7 @@ TESTNET_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
 	-w /work $(IMAGE)
 
-.PHONY: image test build build-upgrade check-names fmt fmt-check lint lint-scripts scout check clean \
+.PHONY: image test build build-upgrade check-names fmt fmt-check lint lint-scripts scout audit check clean \
 	testnet-setup testnet-verify testnet-refill testnet-test-rules \
 	testnet-oracle testnet-verify-oracle testnet-oracle-checks testnet-oracle-upgrade
 
@@ -87,6 +88,11 @@ lint-scripts: image
 scout:
 	docker run --rm --platform linux/amd64 -e SCOUT_OFFLINE=1 -v "$(CURDIR)":/src:ro \
 		--entrypoint /src/scripts/scout.sh $(SCOUT_IMAGE)
+
+# The advisory database is downloaded on every run, so this can start to fail
+# without a change in this repository.
+audit: image
+	$(DOCKER_RUN) cargo audit --deny warnings
 
 check: fmt-check lint lint-scripts test
 

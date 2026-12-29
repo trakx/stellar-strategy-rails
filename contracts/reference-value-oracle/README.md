@@ -27,6 +27,7 @@ make build        # release .wasm for wasm32v1-none
 make check-names  # public names of the built contract
 make lint         # clippy, warnings denied
 make scout        # Scout static analysis
+make audit        # known vulnerabilities in the dependencies
 make check        # fmt + lint + test
 ```
 
