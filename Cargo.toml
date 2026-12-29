@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["contracts/*"]
+exclude = ["contracts/nav-oracle"] # only a README that points to the new folder
 
 [workspace.package]
 version = "0.1.0"

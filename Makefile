@@ -32,7 +32,7 @@ IMAGE  := trakx/soroban-build
 SCOUT_IMAGE := coinfabrik/scout:0.3.19@sha256:cd0cf6ae9687a340b8a511449c6594a7618475a94addacfb42ed233dd566647a
 # Written into the .wasm, so that anyone can find the build attestation (SEP-55).
 SOURCE_REPO := github:trakx/stellar-strategy-rails
-WASMS := $(foreach contract,$(notdir $(wildcard contracts/*)),artifacts/$(subst -,_,$(contract)).wasm)
+WASMS := $(foreach contract,$(notdir $(patsubst %/Cargo.toml,%,$(wildcard contracts/*/Cargo.toml))),artifacts/$(subst -,_,$(contract)).wasm)
 
 DOCKER_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
