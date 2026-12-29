@@ -2,7 +2,7 @@
 # Creates the keys of one environment and run, and funds their testnet accounts.
 source "$(dirname "$0")/lib.sh"
 
-for role in "${ACCOUNTS[@]}" "${SIGNERS[@]}"; do
+for role in "${ACCOUNTS[@]}" "${SIGNERS[@]}" "${ORACLE_ROLES[@]}"; do
   if ! stellar keys address "$(key "$role")" > /dev/null 2>&1; then
     stellar keys generate --quiet "$(key "$role")"
   fi

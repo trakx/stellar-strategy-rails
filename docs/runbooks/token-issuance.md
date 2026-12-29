@@ -18,7 +18,7 @@ make testnet-verify ENVIRONMENT=stage
 
 `testnet-setup` runs four scripts in order:
 
-1. `01-accounts.sh` creates the keys in `.stellar/` (ignored by Git) and funds the accounts.
+1. `01-accounts.sh` creates the keys in `.stellar/` (ignored by Git) and funds the accounts, including the three [oracle](oracle.md) keys.
 2. `02-token.sh` sets the three issuer flags, the domain, the signers and the thresholds in one transaction, then deploys the Stellar Asset Contract. The flags come before any trustline, because clawback does not apply to trustlines opened earlier.
 3. `03-distribution.sh` opens the distribution trustline with its limit, sets its signers, then authorizes it and issues 1,000 EDOT in one transaction.
 4. `04-investors.sh` opens two investor trustlines, authorizes one, and sends 100 EDOT to each. The second payment must fail. It then writes the public addresses to the deployment file.

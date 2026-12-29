@@ -1,12 +1,14 @@
 #![no_std]
-//! # NAVOracle
+//! # ReferenceValueOracle
 //!
-//! The authoritative on-chain NAV feed for a Trakx tokenized strategy product.
+//! The authoritative on-chain Reference Value feed for a Trakx tokenized
+//! strategy product.
 //!
-//! NAV is computed off-chain by the engine that prices Trakx's indices today and
-//! published here as a signed submission. This contract is the single on-chain
-//! pricing reference for mint and redeem, and — through its SEP-40 interface — a
-//! composable price feed any other Soroban protocol can read.
+//! The Reference Value is computed off-chain by the engine that prices Trakx's
+//! indices today and published here as a signed submission. This contract is
+//! the single on-chain pricing reference for mint and redeem, and — through its
+//! SEP-40 interface — a composable price feed any other Soroban protocol can
+//! read.
 //!
 //! The contract is deliberately small. Its safety properties are:
 //!
@@ -16,13 +18,13 @@
 //!   key can reach a price the circuit breaker would have rejected;
 //! - ticks are strictly monotonic, never ahead of the ledger, and never older
 //!   than the staleness window;
-//! - a submission deviating beyond the configured bound is **rejected**, leaving
-//!   state untouched and emitting nothing — the system pauses at the last valid
-//!   price rather than settling at a wrong one;
+//! - a submission deviating beyond the configured bound is **rejected**,
+//!   leaving state untouched and emitting nothing — the system pauses at the
+//!   last valid price rather than settling at a wrong one;
 //! - genuine extreme moves pass through a separate path, gated on the same two
 //!   signatures and auditable in the event it emits;
-//! - `is_stale()` fails safe: it reports stale both when the NAV is old and when
-//!   no NAV exists at all.
+//! - `is_stale()` fails safe: it reports stale both when the Reference Value is
+//!   old and when no Reference Value exists at all.
 //!
 //! See `docs/ARCHITECTURE.md` §4.1 for the specification this implements.
 
@@ -30,7 +32,8 @@ mod types;
 
 pub use types::*;
 
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Vec};
+use scout_utils::scout_allow;
+use soroban_sdk::{contract, contractimpl, Address, BytesN, ContractExecutable, Env, Vec};
 
 /// Ledgers in a day, at Stellar's ~5 second close time.
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -50,20 +53,20 @@ const MIN_UPGRADE_TIMELOCK: u64 = 24 * 60 * 60;
 const MAX_UPGRADE_TIMELOCK: u64 = 90 * 24 * 60 * 60;
 const MAX_HISTORY_SIZE: u32 = 100;
 
-/// Bounds on the published NAV scale. 6 is USDC's own precision on EVM chains
-/// and the lowest any price convention uses; 18 is the highest. The scales in
-/// actual use sit inside that range — 7 for Stellar Classic assets, 8 for
-/// Chainlink feeds, 14 for Soroban price feeds — so a value outside it is a
+/// Bounds on the published Reference Value scale. 6 is USDC's own precision on
+/// EVM chains and the lowest any price convention uses; 18 is the highest. The
+/// scales in actual use sit inside that range — 7 for Stellar Classic assets, 8
+/// for Chainlink feeds, 14 for Soroban price feeds — so a value outside it is a
 /// typo rather than a choice, and a large enough one would leave no room in
-/// `i128` for the NAV itself.
+/// `i128` for the Reference Value itself.
 const MIN_DECIMALS: u32 = 6;
 const MAX_DECIMALS: u32 = 18;
 
 #[contract]
-pub struct NavOracle;
+pub struct ReferenceValueOracle;
 
-/// SEP-40 price feed interface. Implemented verbatim so that any SEP-40 consumer
-/// reads Trakx product NAVs with no custom integration.
+/// SEP-40 price feed interface. Implemented verbatim so that any SEP-40
+/// consumer reads Trakx product Reference Values with no custom integration.
 pub trait PriceFeedTrait {
     fn base(env: Env) -> Asset;
     fn assets(env: Env) -> Vec<Asset>;
@@ -75,15 +78,15 @@ pub trait PriceFeedTrait {
 }
 
 #[contractimpl]
-impl NavOracle {
+impl ReferenceValueOracle {
     /// Runs once, atomically, in the deploy transaction — there is no separate
     /// `initialize` call and therefore no window in which an unconfigured
     /// contract exists on-chain.
     ///
     /// `admin` and `co_admin` are the two governance signers: every privileged
     /// action requires both. They must be distinct from each other and from the
-    /// publisher — the same address in two roles would silently collapse the
-    /// 2-of-2 into a single signature.
+    /// publisher: with one address as both signers, every governance call aborts
+    /// and governance is lost.
     pub fn __constructor(
         env: Env,
         admin: Address,
@@ -108,42 +111,53 @@ impl NavOracle {
 
     // --- Publication -------------------------------------------------------
 
-    /// Publish a NAV. Gated on the authorized publisher, and subject to every
-    /// validation rule including the deviation bound.
+    /// Publish a Reference Value. Gated on the authorized publisher, and
+    /// subject to every validation rule including the deviation bound.
     ///
     /// `timestamp` is the effective time of the valuation, not the time of the
     /// call; it is trimmed to the feed's resolution before being stored.
-    pub fn submit_nav(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
+    // Scout: `record_reference_value` publishes `ReferenceValueUpdated`.
+    #[scout_allow(storage_change_events)]
+    pub fn submit_reference_value(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
         publisher(&env).require_auth();
-        record_nav(&env, price, timestamp, false)
+        record_reference_value(&env, price, timestamp, false)
     }
 
-    /// Publish a NAV that legitimately breaches the deviation bound.
+    /// Publish a Reference Value that legitimately breaches the deviation
+    /// bound.
     ///
     /// Reserved for genuine extreme market moves. Requires both governance
     /// signatures, like every other privileged action.
     ///
-    /// Bypasses the deviation bound *and* the rate limit: the override exists to
-    /// unblock a feed the circuit breaker has stopped, and a rejected submission
-    /// does not advance the last publication time, so the rate limit would
-    /// otherwise keep the feed mispriced for the rest of the interval. The two
-    /// signatures are the spam control here; the rate limit protects the
-    /// single-key publisher path, which this is not. Monotonicity and the
+    /// Bypasses the deviation bound *and* the rate limit: the override exists
+    /// to unblock a feed the circuit breaker has stopped, and a rejected
+    /// submission does not advance the last publication time, so the rate limit
+    /// would otherwise keep the feed mispriced for the rest of the interval.
+    /// The two signatures are the spam control here; the rate limit protects
+    /// the single-key publisher path, which this is not. Monotonicity and the
     /// timestamp checks still apply.
-    pub fn submit_nav_override(env: Env, price: i128, timestamp: u64) -> Result<(), Error> {
+    // Scout: `record_reference_value` publishes `ReferenceValueUpdated`, with
+    // `overridden: true`.
+    #[scout_allow(storage_change_events)]
+    pub fn submit_reference_value_override(
+        env: Env,
+        price: i128,
+        timestamp: u64,
+    ) -> Result<(), Error> {
         require_governance(&env);
-        record_nav(&env, price, timestamp, true)
+        record_reference_value(&env, price, timestamp, true)
     }
 
     // --- Reads -------------------------------------------------------------
 
-    /// The latest accepted record, including `published_at` for forward pricing.
-    pub fn latest_nav(env: Env) -> Option<NavRecord> {
+    /// The latest accepted record, including `published_at` for forward
+    /// pricing.
+    pub fn latest_reference_value(env: Env) -> Option<ReferenceValueRecord> {
         latest(&env)
     }
 
-    /// Seconds since the latest NAV was accepted.
-    pub fn nav_age(env: Env) -> Result<u64, Error> {
+    /// Seconds since the latest Reference Value was accepted.
+    pub fn reference_value_age(env: Env) -> Result<u64, Error> {
         let latest = latest(&env).ok_or(Error::NoPriceAvailable)?;
         Ok(env.ledger().timestamp().saturating_sub(latest.published_at))
     }
@@ -188,6 +202,8 @@ impl NavOracle {
 
     /// Retune risk parameters without redeploying. Applies to subsequent
     /// submissions only; records already accepted are never revisited.
+    // Scout: publishes `ConfigUpdated`.
+    #[scout_allow(storage_change_events)]
     pub fn set_config(env: Env, config: OracleConfig) -> Result<(), Error> {
         require_governance(&env);
         validate_config(&config)?;
@@ -198,14 +214,16 @@ impl NavOracle {
         Ok(())
     }
 
-    /// Rotate the publishing key. The NAV service's signing key is operational
-    /// and rotates on a schedule; the feed identity does not.
+    /// Rotate the publishing key. The Reference Value service's signing key is
+    /// operational and rotates on a schedule; the feed identity does not.
     ///
     /// This needs both governance signatures for the same reason `set_config`
     /// does: a single key able to install its own publisher could publish any
-    /// value through `submit_nav`, reaching the outcome the override path is
-    /// meant to gate. Rotation stays immediate rather than timelocked, because
-    /// its urgent case is a suspected key compromise.
+    /// value through `submit_reference_value`, reaching the outcome the
+    /// override path is meant to gate. Rotation stays immediate rather than
+    /// timelocked, because its urgent case is a suspected key compromise.
+    // Scout: publishes `PublisherUpdated`.
+    #[scout_allow(storage_change_events)]
     pub fn set_publisher(env: Env, publisher: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin(&env), &co_admin(&env), &publisher)?;
@@ -216,13 +234,33 @@ impl NavOracle {
         Ok(())
     }
 
-    /// Rotate the governance keys themselves, signed by both outgoing ones.
+    /// Rotate the governance keys themselves, signed by both outgoing ones and
+    /// by every address that joins, so that a wrong address cannot take over
+    /// and leave the contract without governance.
     ///
     /// Without this, a key known to be compromised could never be retired: it
     /// could not act alone, but it would remain one half of the pair forever.
+    // Scout: publishes `GovernanceUpdated`. `admin` is the address to store, not
+    // the caller: `require_governance` controls the access. A new admin must sign,
+    // but the detector accepts only a signature on every path, which would abort
+    // when the admin stays. The tests `set_governance_replaces_*` and
+    // `set_governance_rejects_a_new_key_that_did_not_sign` prove the rule.
+    #[scout_allow(
+        storage_change_events,
+        unnecessary_admin_parameter,
+        missing_new_admin_auth
+    )]
     pub fn set_governance(env: Env, admin: Address, co_admin: Address) -> Result<(), Error> {
         require_governance(&env);
         validate_roles(&admin, &co_admin, &publisher(&env))?;
+        // A key that stays has already signed above, and `require_auth` aborts
+        // when it is called twice for one address in the same call.
+        let outgoing = [self::admin(&env), self::co_admin(&env)];
+        for incoming in [&admin, &co_admin] {
+            if !outgoing.contains(incoming) {
+                incoming.require_auth();
+            }
+        }
         let storage = env.storage().instance();
         storage.set(&DataKey::Admin, &admin);
         storage.set(&DataKey::CoAdmin, &co_admin);
@@ -236,6 +274,8 @@ impl NavOracle {
     /// Announce an upgrade. It becomes applicable only after the configured
     /// timelock, and the announcement is on-chain, so holders can observe — and
     /// if they wish, exit — before any change activates.
+    // Scout: publishes `UpgradeScheduled`.
+    #[scout_allow(storage_change_events)]
     pub fn schedule_upgrade(env: Env, wasm_hash: BytesN<32>) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
@@ -264,6 +304,8 @@ impl NavOracle {
         Ok(())
     }
 
+    // Scout: publishes `UpgradeCancelled`.
+    #[scout_allow(storage_change_events)]
     pub fn cancel_upgrade(env: Env) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
@@ -278,6 +320,8 @@ impl NavOracle {
         Ok(())
     }
 
+    // Scout: publishes `UpgradeApplied`.
+    #[scout_allow(storage_change_events)]
     pub fn apply_upgrade(env: Env) -> Result<(), Error> {
         require_governance(&env);
         let storage = env.storage().instance();
@@ -293,7 +337,7 @@ impl NavOracle {
         }
         .publish(&env);
         env.deployer()
-            .update_current_contract_wasm(pending.wasm_hash);
+            .update_current_contract(ContractExecutable::Wasm(pending.wasm_hash));
         Ok(())
     }
 
@@ -306,8 +350,8 @@ impl NavOracle {
         env.storage()
             .instance()
             .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
-        // The NAV entries do not exist until the first publication, and
-        // extending a missing entry traps. The maintenance job runs from
+        // The Reference Value entries do not exist until the first publication,
+        // and extending a missing entry traps. The maintenance job runs from
         // deployment, so it must tolerate that window rather than fail every
         // run — and take the instance entry with it.
         let persistent = env.storage().persistent();
@@ -320,8 +364,9 @@ impl NavOracle {
 }
 
 #[contractimpl]
-impl PriceFeedTrait for NavOracle {
-    /// The asset NAV is denominated in — USDC for Trakx strategy products.
+impl PriceFeedTrait for ReferenceValueOracle {
+    /// The asset the Reference Value is denominated in — USDC for Trakx
+    /// strategy products.
     fn base(env: Env) -> Asset {
         feed(&env).base
     }
@@ -358,6 +403,10 @@ impl PriceFeedTrait for NavOracle {
     }
 
     /// The last `records` price points, most recent first.
+    // Scout: `out` is a vector in memory, no longer than the stored history (at
+    // most `MAX_HISTORY_SIZE`). The loop condition keeps `index` above zero before
+    // the subtraction.
+    #[scout_allow(dos_unexpected_revert_with_storage, integer_overflow_or_underflow)]
     fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
         if asset != quote(&env) || records == 0 {
             return None;
@@ -388,7 +437,15 @@ impl PriceFeedTrait for NavOracle {
 
 /// The single write path. Every rule is enforced here, and any violation
 /// returns before a byte of state is written or an event is emitted.
-fn record_nav(env: &Env, price: i128, timestamp: u64, is_override: bool) -> Result<(), Error> {
+// Scout: both callers require a signature first, and the history is trimmed to
+// `history_size`, at most `MAX_HISTORY_SIZE`, before it is stored.
+#[scout_allow(dos_unexpected_revert_with_storage, dynamic_storage)]
+fn record_reference_value(
+    env: &Env,
+    price: i128,
+    timestamp: u64,
+    is_override: bool,
+) -> Result<(), Error> {
     if price <= 0 {
         return Err(Error::InvalidPrice);
     }
@@ -418,7 +475,7 @@ fn record_nav(env: &Env, price: i128, timestamp: u64, is_override: bool) -> Resu
         }
     }
 
-    let record = NavRecord {
+    let record = ReferenceValueRecord {
         price,
         timestamp: tick,
         published_at: now,
@@ -438,7 +495,7 @@ fn record_nav(env: &Env, price: i128, timestamp: u64, is_override: bool) -> Resu
         .instance()
         .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 
-    NavUpdated {
+    ReferenceValueUpdated {
         asset: quote(env),
         price: record.price,
         timestamp: record.timestamp,
@@ -453,10 +510,13 @@ fn record_nav(env: &Env, price: i128, timestamp: u64, is_override: bool) -> Resu
 /// Whether the move from `previous` to `current` is within `max_bps`.
 ///
 /// Both values are strictly positive by construction, so the subtraction cannot
-/// overflow; scaling to basis points can, for a NAV far beyond any plausible
-/// fund value. That is treated as a breach rather than a panic — the publisher's
-/// `price` is an unvalidated `i128`, and a typed rejection is the correct
-/// response to a nonsensical one.
+/// overflow; scaling to basis points can, for a Reference Value far beyond any
+/// plausible value. That is treated as a breach rather than a panic — the
+/// publisher's `price` is an unvalidated `i128`, and a typed rejection is the
+/// correct response to a nonsensical one.
+// Scout: `record_reference_value` accepts only positive prices, so the difference
+// fits in `i128` and the divisor is never zero.
+#[scout_allow(integer_overflow_or_underflow)]
 fn within_deviation_bound(previous: i128, current: i128, max_bps: u32) -> bool {
     match (current - previous).abs().checked_mul(BPS_DENOMINATOR) {
         Some(scaled) => scaled / previous <= max_bps as i128,
@@ -465,6 +525,9 @@ fn within_deviation_bound(previous: i128, current: i128, max_bps: u32) -> bool {
 }
 
 /// SEP-40 tick: `floor(timestamp / resolution) * resolution`.
+// Scout: `validate_feed` refuses a zero resolution, and a remainder is never larger
+// than the number it comes from.
+#[scout_allow(integer_overflow_or_underflow)]
 fn trim(timestamp: u64, resolution: u32) -> u64 {
     timestamp - (timestamp % resolution as u64)
 }
@@ -493,8 +556,8 @@ fn validate_config(config: &OracleConfig) -> Result<(), Error> {
 }
 
 /// The three roles must be held by three different addresses. `require_auth`
-/// called twice on one address is satisfied by one signature, so a shared
-/// address would turn the 2-of-2 into a 1-of-1 with no outward sign.
+/// aborts when it is called twice for one address in the same call, so one
+/// address as both signers would block governance for good.
 fn validate_roles(admin: &Address, co_admin: &Address, publisher: &Address) -> Result<(), Error> {
     if admin == co_admin || admin == publisher || co_admin == publisher {
         return Err(Error::RolesNotDistinct);
@@ -509,40 +572,50 @@ fn require_governance(env: &Env) {
     co_admin(env).require_auth();
 }
 
-fn to_price_data(record: &NavRecord) -> PriceData {
+fn to_price_data(record: &ReferenceValueRecord) -> PriceData {
     PriceData {
         price: record.price,
         timestamp: record.timestamp,
     }
 }
 
-fn latest(env: &Env) -> Option<NavRecord> {
+fn latest(env: &Env) -> Option<ReferenceValueRecord> {
     env.storage().persistent().get(&DataKey::Latest)
 }
 
-fn history(env: &Env) -> Vec<NavRecord> {
+fn history(env: &Env) -> Vec<ReferenceValueRecord> {
     env.storage()
         .persistent()
         .get(&DataKey::History)
         .unwrap_or_else(|| Vec::new(env))
 }
 
+// Scout: the constructor always stores `Config`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn config(env: &Env) -> OracleConfig {
     env.storage().instance().get(&DataKey::Config).unwrap()
 }
 
+// Scout: the constructor always stores `Admin`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn admin(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::Admin).unwrap()
 }
 
+// Scout: the constructor always stores `CoAdmin`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn co_admin(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::CoAdmin).unwrap()
 }
 
+// Scout: the constructor always stores `Publisher`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn publisher(env: &Env) -> Address {
     env.storage().instance().get(&DataKey::Publisher).unwrap()
 }
 
+// Scout: the constructor always stores `Feed`, and nothing removes it.
+#[scout_allow(unsafe_unwrap)]
 fn feed(env: &Env) -> FeedDefinition {
     env.storage().instance().get(&DataKey::Feed).unwrap()
 }

@@ -39,8 +39,10 @@ touch "$LOG"
 # Only stage is published: its addresses are the public evidence.
 if [[ "$ENVIRONMENT" == stage ]]; then
   DEPLOYMENT="$ROOT/deployments/testnet-stage.json"
+  ORACLE_DEPLOYMENT="$ROOT/deployments/testnet-stage-oracle.json"
 else
   DEPLOYMENT="$STATE_DIR/testnet-$ENVIRONMENT-$RUN.json"
+  ORACLE_DEPLOYMENT="$STATE_DIR/testnet-$ENVIRONMENT-$RUN-oracle.json"
 fi
 
 ASSET_CODE=EDOT
@@ -56,6 +58,7 @@ ISSUER_FLAGS=11                  # required (1), revocable (2), clawback (8)
 
 SIGNERS=(operational-1 operational-2 operational-3 cold-1 cold-2 payment)
 ACCOUNTS=(issuer distribution investor-a investor-b)
+ORACLE_ROLES=(oracle-admin oracle-co-admin oracle-publisher)
 
 key() { echo "$ENVIRONMENT-$RUN-$1"; }
 address() { stellar keys address "$(key "$1")"; }
@@ -83,6 +86,8 @@ add_operation() {
 
 record() { printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" "$3" >> "$LOG"; }
 recorded() { cut -f2 "$LOG" | grep -qxF "$1"; }
+# The last transaction hash recorded under a label.
+recorded_hash() { awk -F '\t' -v label="$1" '$2 == label { hash = $4 } END { print hash }' "$LOG"; }
 
 sign() {
   local tx=$1 signer

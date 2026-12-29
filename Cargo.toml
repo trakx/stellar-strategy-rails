@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["contracts/*"]
+exclude = ["contracts/nav-oracle"] # only a README that points to the new folder
 
 [workspace.package]
 version = "0.1.0"
@@ -10,7 +11,7 @@ license = "Apache-2.0"
 repository = "https://github.com/trakx/stellar-strategy-rails"
 
 [workspace.dependencies]
-soroban-sdk = "27.0.6"
+soroban-sdk = "30.1.0"
 
 [profile.release]
 opt-level = "z"

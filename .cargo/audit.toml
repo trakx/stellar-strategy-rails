@@ -1,0 +1,23 @@
+# Accepted findings of `make audit`, by advisory ID. Anything else fails CI.
+#
+# None of these packages is in the contract: they come from soroban-sdk, for the
+# network simulator that the tests use. No compatible version fixes them, so on
+# every soroban-sdk update remove these lines, run `make audit`, and restore only
+# the ones it still reports.
+[advisories]
+ignore = [
+    # crypto-bigint 0.5.5: timing leaks on secret values. The simulator handles
+    # no real key. Remove when soroban-sdk uses crypto-bigint 0.7.6 or later.
+    "RUSTSEC-2026-0387",
+    # curve25519-dalek 4.1.3: wrong results on AVX-512 processors, only when
+    # compiled with nightly Rust. This repository uses stable. Remove when
+    # soroban-sdk uses curve25519-dalek 5.1.0 or later.
+    "RUSTSEC-2026-0620",
+    # chrono 0.4.45: unmaintained. An optional dependency of serde_with, listed
+    # in the lock file and never compiled. Remove when soroban-sdk no longer
+    # brings it.
+    "RUSTSEC-2026-0543",
+    # paste 1.0.15: unmaintained. A macro that runs while the simulator compiles.
+    # Remove when soroban-sdk no longer brings it.
+    "RUSTSEC-2024-0436",
+]
