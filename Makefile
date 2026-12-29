@@ -6,6 +6,7 @@
 #   make fmt     format
 #   make lint    clippy, warnings denied
 #   make lint-scripts    shellcheck on the scripts
+#   make scout   Scout static analysis, fails on any finding
 #
 # Testnet token (docs/runbooks/token-issuance.md). ENVIRONMENT is dev or stage,
 # and a new RUN number starts again with a new issuer:
@@ -27,6 +28,8 @@
 # rebuilds are incremental and no root-owned files land in the working tree.
 
 IMAGE  := trakx/soroban-build
+# Version 0.3.19, pinned by digest. Published for amd64 only: slow on other machines.
+SCOUT_IMAGE := coinfabrik/scout:0.3.19@sha256:cd0cf6ae9687a340b8a511449c6594a7618475a94addacfb42ed233dd566647a
 # Written into the .wasm, so that anyone can find the build attestation (SEP-55).
 SOURCE_REPO := github:trakx/stellar-strategy-rails
 WASMS := $(foreach contract,$(notdir $(wildcard contracts/*)),artifacts/$(subst -,_,$(contract)).wasm)
@@ -48,7 +51,7 @@ TESTNET_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
 	-w /work $(IMAGE)
 
-.PHONY: image test build build-upgrade check-names fmt fmt-check lint lint-scripts check clean \
+.PHONY: image test build build-upgrade check-names fmt fmt-check lint lint-scripts scout check clean \
 	testnet-setup testnet-verify testnet-refill testnet-test-rules \
 	testnet-oracle testnet-verify-oracle testnet-oracle-checks testnet-oracle-upgrade
 
@@ -80,6 +83,10 @@ lint: image
 
 lint-scripts: image
 	$(DOCKER_RUN) shellcheck -x -P scripts/testnet scripts/*.sh scripts/testnet/*.sh
+
+scout:
+	docker run --rm --platform linux/amd64 -e SCOUT_OFFLINE=1 -v "$(CURDIR)":/src:ro \
+		--entrypoint /src/scripts/scout.sh $(SCOUT_IMAGE)
 
 check: fmt-check lint lint-scripts test
 

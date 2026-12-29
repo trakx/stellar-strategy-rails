@@ -1,0 +1,42 @@
+# Builds the contracts of a version tag, attests them (SEP-55) and attaches them
+# to a GitHub release. It holds no Stellar key and deploys nothing.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the attestation
+      attestations: write # store the attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Refuse a tag that is not on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: make build check-names
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: artifacts/*.wasm
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo 'SHA-256 of each contract, the same value as its WASM hash on the network:'
+            echo
+            echo '```'
+            (cd artifacts && sha256sum -- *.wasm)
+            echo '```'
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" artifacts/*.wasm --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
