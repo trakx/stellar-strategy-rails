@@ -3,7 +3,7 @@
 # the source, and fails on any finding.
 set -euo pipefail
 
-cp -r /src/Cargo.toml /src/Cargo.lock /src/rust-toolchain.toml /src/contracts /scoutme/
+cp -r /src/Cargo.toml /src/Cargo.lock /src/rust-toolchain.toml /src/contracts /src/test-contracts /scoutme/
 # Scout 0.3.19 installs the latest dylint-link, whose dependencies no longer build
 # with its own compiler. Install the version from its lock file instead. This
 # changes no detector.
