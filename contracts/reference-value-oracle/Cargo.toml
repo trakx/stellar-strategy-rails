@@ -1,6 +1,6 @@
 [package]
-name = "nav-oracle"
-description = "On-chain NAV price feed for Trakx tokenized strategy products (SEP-40)"
+name = "reference-value-oracle"
+description = "On-chain Reference Value price feed for Trakx tokenized strategy products (SEP-40)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
