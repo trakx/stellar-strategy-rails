@@ -4,8 +4,15 @@
 set -euo pipefail
 
 cp -r /src/Cargo.toml /src/Cargo.lock /src/rust-toolchain.toml /src/contracts /scoutme/
-# Scout builds this helper without showing the compiler errors. Build it first.
-(cd /scout-audit/apps/cargo-scout-audit/crates/scout-driver && cargo build --release --quiet)
+# Scout 0.3.19 installs the latest dylint-link, whose dependencies no longer build
+# with its own compiler. Install the version from its lock file instead. This
+# changes no detector.
+crates=/scout-audit/apps/cargo-scout-audit/crates
+sed -i 's/\.arg("dylint-link")/.args(["--locked", "dylint-link@6.3.0"])/' "$crates/cargo-scout-audit/build.rs"
+grep -q 'dylint-link@6.3.0' "$crates/cargo-scout-audit/build.rs"
+
+# Scout hides the compiler errors of this helper. Build it first to see them.
+(cd "$crates/scout-driver" && cargo build --release --quiet)
 cd /scoutme
 # Scout exits with 0 even when it finds something. It creates FAIL when it
 # starts and removes it only after a complete run without findings.
