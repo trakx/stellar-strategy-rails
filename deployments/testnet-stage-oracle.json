@@ -1,0 +1,45 @@
+{
+  "network": "testnet",
+  "environment": "stage",
+  "run": 1,
+  "roles": {
+    "admin": "GA2GWUHF77ZLE3YQFTAIXXYK5ZITJ7JCQLOPR3XM6FSCVUM2G4ZHACGY",
+    "coAdmin": "GD646TPIIUPHVDOK2RPF4HMWIFUT5TRCAU6GIN66ZGGQRPJL4DAYMZFM",
+    "publisher": "GCKCJ3PHQB5JVNY7JQMCEUY5JHPP2CS6F27INADSLGPYLBJ4FF3Q2LIF"
+  },
+  "feed": {
+    "base": {
+      "Stellar": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    },
+    "quote": {
+      "Stellar": "CDO4HRUA7JXZIJEYHL5JI55GX5N4SSF2EUIHUXLBWE4VV6SJZELBYZL6"
+    },
+    "decimals": 14,
+    "resolution": 60
+  },
+  "config": {
+    "staleness_threshold": 93600,
+    "max_deviation_bps": 2000,
+    "min_submission_interval": 600,
+    "history_size": 30,
+    "upgrade_timelock": 172800
+  },
+  "deployments": [
+    {
+      "contract": "feed",
+      "tag": "v0.1.0",
+      "wasmHash": "fc661d7b7af8f83da5c19ebcb8252281c523b001da8e64c4bd23d58c8f1ef897",
+      "address": "CCLTDIHJ37FW54ZEAKU2JZICVOFGUIS47TI53BPR7UHYXPSF6NBW2XS4",
+      "transaction": "3369b855e49d3e276aa5e106f9baa4d38c3599ce1e5faae5b4e6aae5e3bde734",
+      "date": "2026-12-29"
+    },
+    {
+      "contract": "checks",
+      "tag": "v0.1.0",
+      "wasmHash": "fc661d7b7af8f83da5c19ebcb8252281c523b001da8e64c4bd23d58c8f1ef897",
+      "address": "CBHN5MWS6Y6HP6LUNXZQIUCJPI55JRTCWMBBRPCMN524SLQ3QER5NJWX",
+      "transaction": "45350910bc013265b7046820c0d80d7998a1774e8da94d84c771dcc0bf3384c8",
+      "date": "2026-12-29"
+    }
+  ]
+}
