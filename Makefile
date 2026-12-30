@@ -103,7 +103,7 @@ lint-scripts: image
 	$(DOCKER_RUN) shellcheck -x -P scripts/testnet scripts/*.sh scripts/testnet/*.sh
 
 check-signers: image
-	$(DOCKER_RUN) scripts/testnet/signer-rules.sh
+	$(TESTNET_RUN) scripts/testnet/signer-rules.sh
 
 scout:
 	docker run --rm --platform linux/amd64 -e SCOUT_OFFLINE=1 -v "$(CURDIR)":/src:ro \
