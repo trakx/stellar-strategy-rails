@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["contracts/*"]
+# test-contracts/ only serves the testnet scripts. No release contains it.
+members = ["contracts/*", "test-contracts/*"]
 exclude = ["contracts/nav-oracle"] # only a README that points to the new folder
 
 [workspace.package]

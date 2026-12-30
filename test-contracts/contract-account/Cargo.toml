@@ -1,0 +1,20 @@
+[package]
+name = "test-contract-account"
+description = "Test only: a contract account that can receive tokens and never spend them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+# Marks the accepted Scout finding. Its only macro returns the code unchanged.
+scout-utils = "=0.1.0"
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

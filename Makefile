@@ -6,6 +6,7 @@
 #   make fmt     format
 #   make lint    clippy, warnings denied
 #   make lint-scripts    shellcheck on the scripts
+#   make check-signers   issuer weights against the signer rules, all 64 sets
 #   make scout   Scout static analysis, fails on any finding
 #   make audit   known vulnerabilities in the dependencies
 #
@@ -16,6 +17,13 @@
 #   make testnet-verify       compare the chain with the deployment file
 #   make testnet-refill TARGET=5000
 #   make testnet-test-rules   allowed and forbidden cases, dev only
+#
+# Compliance signer (docs/runbooks/key-management.md):
+#
+#   make testnet-accounts     only create the missing keys and accounts
+#   make testnet-compliance-signer   change the issuer, signed by the two cold keys
+#   make testnet-compliance-checks   what the key can and cannot do, contract account
+#   make testnet-test-signers        every set of signers on the network, dev only
 #
 # Testnet oracle (docs/runbooks/oracle.md). On stage, TAG is the release to deploy:
 #
@@ -33,7 +41,11 @@ IMAGE  := trakx/soroban-build
 SCOUT_IMAGE := coinfabrik/scout:0.3.19@sha256:cd0cf6ae9687a340b8a511449c6594a7618475a94addacfb42ed233dd566647a
 # Written into the .wasm, so that anyone can find the build attestation (SEP-55).
 SOURCE_REPO := github:trakx/stellar-strategy-rails
-WASMS := $(foreach contract,$(notdir $(patsubst %/Cargo.toml,%,$(wildcard contracts/*/Cargo.toml))),artifacts/$(subst -,_,$(contract)).wasm)
+CONTRACTS := $(notdir $(patsubst %/Cargo.toml,%,$(wildcard contracts/*/Cargo.toml)))
+WASMS := $(foreach contract,$(CONTRACTS),artifacts/$(subst -,_,$(contract)).wasm)
+BUILD = stellar contract build --locked --meta source_repo=$(SOURCE_REPO)
+# One build per contract, so that test-contracts/ never reaches a release.
+build_all = $(DOCKER_RUN) sh -ec '$(foreach contract,$(CONTRACTS),$(BUILD) --package $(contract) $(1);)'
 
 DOCKER_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
@@ -53,8 +65,9 @@ TESTNET_RUN = docker run --rm -t \
 	-v "$(CURDIR)":/work \
 	-w /work $(IMAGE)
 
-.PHONY: image test build build-upgrade check-names fmt fmt-check lint lint-scripts scout audit check clean \
-	testnet-setup testnet-verify testnet-refill testnet-test-rules \
+.PHONY: image test build build-upgrade build-test-contracts check-names fmt fmt-check lint lint-scripts check-signers \
+	scout audit check clean testnet-accounts testnet-setup testnet-verify testnet-refill testnet-test-rules \
+	testnet-compliance-signer testnet-compliance-checks testnet-test-signers \
 	testnet-oracle testnet-verify-oracle testnet-oracle-checks testnet-oracle-upgrade
 
 image:
@@ -64,12 +77,15 @@ test: image
 	$(DOCKER_RUN) cargo test
 
 build: image
-	$(DOCKER_RUN) stellar contract build --locked --meta source_repo=$(SOURCE_REPO) --out-dir artifacts
+	$(call build_all,--out-dir artifacts)
+
+build-test-contracts: image
+	$(DOCKER_RUN) $(BUILD) --package test-contract-account --out-dir artifacts/test
 
 # The same source with another label, so with another hash: the new code of the
 # upgrade test. Build it before announcing.
 build-upgrade: image
-	$(DOCKER_RUN) stellar contract build --locked --meta source_repo=$(SOURCE_REPO) --meta build=upgrade-test --out-dir artifacts/upgrade
+	$(call build_all,--meta build=upgrade-test --out-dir artifacts/upgrade)
 
 check-names: image
 	$(DOCKER_RUN) scripts/check-names.sh $(WASMS)
@@ -86,6 +102,9 @@ lint: image
 lint-scripts: image
 	$(DOCKER_RUN) shellcheck -x -P scripts/testnet scripts/*.sh scripts/testnet/*.sh
 
+check-signers: image
+	$(TESTNET_RUN) scripts/testnet/signer-rules.sh
+
 scout:
 	docker run --rm --platform linux/amd64 -e SCOUT_OFFLINE=1 -v "$(CURDIR)":/src:ro \
 		--entrypoint /src/scripts/scout.sh $(SCOUT_IMAGE)
@@ -95,7 +114,10 @@ scout:
 audit: image
 	$(DOCKER_RUN) cargo audit --deny warnings
 
-check: fmt-check lint lint-scripts test
+check: fmt-check lint lint-scripts check-signers test
+
+testnet-accounts: image
+	$(TESTNET_RUN) scripts/testnet/01-accounts.sh
 
 testnet-setup: image
 	$(TESTNET_RUN) scripts/testnet/01-accounts.sh
@@ -111,6 +133,16 @@ testnet-refill: image
 
 testnet-test-rules: image
 	$(TESTNET_RUN) scripts/testnet/test-rules.sh
+
+testnet-compliance-signer: image
+	$(TESTNET_RUN) scripts/testnet/add-compliance-signer.sh
+
+testnet-compliance-checks: build-test-contracts
+	$(TESTNET_RUN) scripts/testnet/compliance-checks.sh
+	$(TESTNET_RUN) scripts/testnet/contract-account-checks.sh
+
+testnet-test-signers: image
+	$(TESTNET_RUN) scripts/testnet/test-signers.sh
 
 testnet-oracle: image
 	$(TESTNET_RUN) scripts/testnet/01-accounts.sh

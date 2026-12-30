@@ -14,16 +14,15 @@ case $(account "$issuer" | jq -r .thresholds) in
   01000000)
     tx=$(new_tx set-options "$issuer" --set-required --set-revocable --set-clawback-enabled \
       ${HOME_DOMAIN:+--home-domain "$HOME_DOMAIN"})
-    for signer in operational-1 operational-2 operational-3; do
-      tx=$(add_operation "$tx" set-options "$issuer" --signer "$(address "$signer")" --signer-weight 3)
-    done
-    for signer in cold-1 cold-2; do
-      tx=$(add_operation "$tx" set-options "$issuer" --signer "$(address "$signer")" --signer-weight 5)
-    done
+    while read -r signer weight; do
+      tx=$(add_operation "$tx" set-options "$issuer" --signer "$signer" --signer-weight "$weight")
+    done < <(issuer_signers | jq -r '.[] | "\(.key) \(.weight)"')
     tx=$(add_operation "$tx" set-options "$issuer" --master-weight 0 \
-      --low-threshold 6 --med-threshold 6 --high-threshold 10)
+      --low-threshold "$ISSUER_LOW" --med-threshold "$ISSUER_MEDIUM" --high-threshold "$ISSUER_HIGH")
+    check_issuer_setup "$tx" 8 0
     submit "configure issuer" "$tx" issuer
     ;;
+  0006060a) die "issuer without the compliance signer, run add-compliance-signer.sh first" ;;
   *) die "issuer has unexpected thresholds: $(account "$issuer")" ;;
 esac
 

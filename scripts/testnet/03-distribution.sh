@@ -13,7 +13,7 @@ case $(account "$distribution" | jq -r .thresholds) in
   01000000)
     tx=$(new_tx change-trust "$distribution" --line "$(asset)" --limit "$DISTRIBUTION_CAP")
     tx=$(add_operation "$tx" set-options "$distribution" --signer "$(address payment)" --signer-weight 3)
-    for signer in operational-1 operational-2 operational-3; do
+    for signer in "${OPERATIONAL_KEYS[@]}"; do
       tx=$(add_operation "$tx" set-options "$distribution" --signer "$(address "$signer")" --signer-weight 2)
     done
     tx=$(add_operation "$tx" set-options "$distribution" --master-weight 0 \
@@ -24,7 +24,7 @@ case $(account "$distribution" | jq -r .thresholds) in
 esac
 
 # Authorization and first issuance share one transaction, so running this script
-# again can never issue twice.
+# again can never issue twice. The issuance needs both signatures.
 if is_authorized "$distribution" "$(asset)"; then
   info "distribution already authorized and funded"
 else

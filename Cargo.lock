@@ -1905,6 +1905,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "test-contract-account"
+version = "0.1.0"
+dependencies = [
+ "scout-utils",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"

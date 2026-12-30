@@ -7,31 +7,41 @@
   "contract": "CDO4HRUA7JXZIJEYHL5JI55GX5N4SSF2EUIHUXLBWE4VV6SJZELBYZL6",
   "issuer": {
     "address": "GAXUHXPOEGWO5NXGFYAO7DK7JTEXTKZA7OS5YYOBOM7ONXLX4OBPJXDE",
+    "thresholds": {
+      "low": 1,
+      "medium": 12,
+      "high": 20
+    },
     "signers": [
       {
         "role": "operational-1",
         "key": "GDF7ODHYBMKTBHX45GL4JLA7BRXVT3WGP22ZT4JLSAEDNRNOEDPSDRR2",
-        "weight": 3
+        "weight": 6
       },
       {
         "role": "operational-2",
         "key": "GDWYJIEFWD2IEUJZY22AAVDJ4DMPZO2H2H4TL36SIASMUKXS4FRCN3WJ",
-        "weight": 3
+        "weight": 6
       },
       {
         "role": "operational-3",
         "key": "GB5FSLHXV5HBUDJGBTAOOPRUUAEFDF6KBUWMNEVI6LUKJORD2EZWHZXI",
-        "weight": 3
+        "weight": 6
       },
       {
         "role": "cold-1",
         "key": "GCMC7UQQXYZ2E4QHCUBFVUEJFUFYKO2RWMNV75JX7W325TDERXS6KO32",
-        "weight": 5
+        "weight": 10
       },
       {
         "role": "cold-2",
         "key": "GASCALGIJ4B3HXQCL2U376CX4PS4DZNRWTRTODPMDYHM6PHHTM5PIV4B",
-        "weight": 5
+        "weight": 10
+      },
+      {
+        "role": "compliance",
+        "key": "GAOW2DWPF6CG5I24XCWEWOTFUWVW43ALRQS4JAYI3DBWWUIHZGTIEM5O",
+        "weight": 1
       }
     ]
   },
