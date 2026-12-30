@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - run: make check
-      - run: make build check-names
+      - run: make build check-names build-test-contracts
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15

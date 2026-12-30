@@ -19,6 +19,7 @@ case $(account "$issuer" | jq -r .thresholds) in
     done < <(issuer_signers | jq -r '.[] | "\(.key) \(.weight)"')
     tx=$(add_operation "$tx" set-options "$issuer" --master-weight 0 \
       --low-threshold "$ISSUER_LOW" --med-threshold "$ISSUER_MEDIUM" --high-threshold "$ISSUER_HIGH")
+    check_issuer_setup "$tx" 8 0
     submit "configure issuer" "$tx" issuer
     ;;
   0006060a) die "issuer without the compliance signer, run add-compliance-signer.sh first" ;;

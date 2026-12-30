@@ -17,11 +17,11 @@ Stellar assigns each operation to a threshold. The assignment cannot be changed:
 
 | Threshold | Value | Operations |
 |---|---|---|
-| Low | 1 | Authorize or freeze a classic account, change the flags of its trustline, raise the issuer's sequence number |
+| Low | 1 | Authorize or freeze a classic account, change the flags of its trustline, raise the issuer's sequence number, claim a claimable balance, extend or restore contract data |
 | Medium | 12 | Issue, claw back, change flags or domain, and every contract administration call: authorize a contract account, mint, change the administrator |
 | High | 20 | Change signers or thresholds |
 
-- Authorizing or freezing a classic account takes one key. The compliance service holds the `compliance` key and does it on every approval and revocation. **Use one signature only:** the network rejects a transaction with a signature it does not need (`TxBadAuthExtra`).
+- Authorizing or freezing a classic account takes one key. The compliance service holds the `compliance` key and does it on every approval and revocation. **Use one signature only:** the network rejects a transaction with a signature left over once the threshold is met (`TxBadAuthExtra`).
 - Issuing, clawing back and contract administration take two operational or cold keys.
 - The three operational keys together reach 18, so changing signers always needs at least one cold key.
 - One cold key and two operational keys reach 22, so the account survives the loss of one cold key.
@@ -39,7 +39,11 @@ make testnet-compliance-signer ENVIRONMENT=stage   # one transaction, both cold 
 make testnet-compliance-checks ENVIRONMENT=stage   # what the new key can and cannot do
 ```
 
-The transaction raises the weights, adds the key, and only then raises the thresholds, so the two cold keys can change the signers after every step. The network applies all of it or nothing. The script refuses to start from any other set of weights.
+It cannot lock the issuer:
+
+- The network checks the signatures against the setup before the transaction, then applies all of it or nothing.
+- The script starts only from the exact former setup. Before signing, it compares the whole transaction with the six signers and three thresholds above, and stops at any difference.
+- Weights come before thresholds, so the two cold keys can change the signers at every point of the list as well.
 
 ### Accepted risks
 
@@ -76,7 +80,7 @@ Before mainnet: review this scheme, and add an alert on every flag or administra
 **The payment key alone can move the whole balance of this account.** Stellar does not separate payments by amount. The loss is bounded:
 
 - The balance is capped.
-- The token can only go to authorized accounts, and two operational keys can claw it back.
+- The token can only go to authorized accounts, and two operational keys can claw it back. **This no longer holds if the compliance key is stolen too:** the thief could authorize their own account and remove the clawback right from its trustline.
 - More tokens need two signatures on the issuer.
 
 ### Balance cap: 10,000 EDOT
@@ -126,6 +130,8 @@ Never commit, print or send a key, and never reuse a testnet key on mainnet. Mai
 | One operational key, distribution | Any two of the other keys |
 
 A replacement is one transaction with two `set-options` operations: add the new signer with the same weight, and set the old one to weight 0. An operational key is a signer of both accounts, so replace it in both. If a key was stolen, first claw back or freeze as needed. If it was the compliance key, replace it first, then review every authorization since the theft.
+
+**While a stolen compliance key is still a signer, do not use the issuer as transaction source.** The thief can raise its sequence number, once to the maximum or again and again, and block every transaction that uses it. Send the replacement from another funded account, with the issuer as the source of the operations only. Transactions already use that form in `compliance-checks.sh`.
 
 The `sep10` key signs for no account: replace it in the compliance service and in `stellar.toml`.
 

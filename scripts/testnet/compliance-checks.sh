@@ -26,7 +26,9 @@ expect_failure "pay after the freeze" NotAuthorized "$(pay_investor)" payment
 stellar tx fetch result --hash "$(recorded_hash "pay after the freeze")" | jq -e .result.tx_failed > /dev/null \
   || die "the payment did not enter the ledger"
 
-# Refused on submission: these transactions never enter the ledger.
+# Refused on submission: these transactions never enter the ledger. The signer
+# and threshold keep their current values, so nothing would change if the network
+# accepted them.
 state() { account "$issuer"; trustline "$investor" "$asset"; trustline "$distribution" "$asset"; }
 before=$(state)
 expect_failure "compliance key issues" OpBadAuth \
@@ -34,9 +36,9 @@ expect_failure "compliance key issues" OpBadAuth \
 expect_failure "compliance key claws back" OpBadAuth \
   "$(issuer_operation compliance clawback --from "$investor" --asset "$asset" --amount "$UNIT")" compliance
 expect_failure "compliance key changes a signer" OpBadAuth \
-  "$(issuer_operation compliance set-options --signer "$(address compliance)" --signer-weight "$ISSUER_HIGH")" compliance
+  "$(issuer_operation compliance set-options --signer "$(address compliance)" --signer-weight "$COMPLIANCE_WEIGHT")" compliance
 expect_failure "compliance key changes a threshold" OpBadAuth \
-  "$(issuer_operation compliance set-options --high-threshold 1)" compliance
+  "$(issuer_operation compliance set-options --high-threshold "$ISSUER_HIGH")" compliance
 [[ $(state) == "$before" ]] || die "a refused transaction changed the issuer or a balance"
 
 echo "the compliance key authorizes and freezes; it cannot issue, claw back or change the issuer"

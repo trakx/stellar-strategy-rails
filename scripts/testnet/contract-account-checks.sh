@@ -14,7 +14,7 @@ distribution=$(address distribution)
 # The address depends only on the deployer and this salt.
 salt=$(sha256sum "$wasm" | cut -d' ' -f1)
 holder=$(stellar contract id wasm --salt "$salt" --source-account "$(address operational-1)")
-if ! recorded "deploy contract account (${holder:0:8})"; then
+if [[ $(stellar ledger entry fetch contract-data --contract "$holder" --instance | jq '.entries | length') == 0 ]]; then
   stellar contract upload --quiet --wasm "$wasm" --optimize=false --source-account "$(key operational-1)" \
     --inclusion-fee 10000 > /dev/null
   tx=$(stellar contract deploy --quiet --wasm "$wasm" --optimize=false --salt "$salt" \
@@ -52,6 +52,9 @@ expect_rejection "$(label "pay revoked contract account")" "$NOT_AUTHORIZED" "$l
 expect_failure "$(label "compliance key calls set_authorized for the issuer")" OpBadAuth "$(set_authorized issuer true)" compliance
 expect_rejection "$(label "compliance key signs the issuer's authorization")" '"auth":"invalid_action"' \
   "$(authorize "$(set_authorized compliance true)" issuer compliance)" compliance
+# The network gives one error for every refused signature. Its events say why.
+stellar tx fetch events --hash "$(recorded_hash "$(label "compliance key signs the issuer's authorization")")" --output json \
+  | grep -q "signature weight is lower than threshold" || die "the signature was refused for another reason"
 [[ $(authorized) == false ]] || die "the compliance key authorized the contract account"
 
 echo "set_authorized follows the rules on $holder"

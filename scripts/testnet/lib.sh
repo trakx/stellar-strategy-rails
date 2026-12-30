@@ -170,6 +170,33 @@ issuer_signers() {
     weighted "$COMPLIANCE_WEIGHT" compliance
   } | jq -s .
 }
+
+# check_issuer_setup <transaction> <operations> <master weight>: stops unless the
+# transaction gives the issuer exactly these six signers and thresholds. Called
+# before signing, because a list cut short by a failed process, which does not
+# always stop a script, could leave the issuer without enough signers.
+check_issuer_setup() {
+  local role key weight expected="" actual
+  for role in "${OPERATIONAL_KEYS[@]}" "${COLD_KEYS[@]}" compliance; do
+    case $role in
+      operational-*) weight=$OPERATIONAL_WEIGHT ;;
+      cold-*) weight=$COLD_WEIGHT ;;
+      compliance) weight=$COMPLIANCE_WEIGHT ;;
+    esac
+    key=$(address "$role") || die "no key for $role"
+    [[ "$key" =~ ^G[A-Z2-7]{55}$ ]] || die "invalid address for $role: $key"
+    [[ "$expected" != *"$key"* ]] || die "$role has the same address as another signer"
+    expected+="$key $weight"$'\n'
+  done
+  expected+="$2 operations, master $3, thresholds $ISSUER_LOW $ISSUER_MEDIUM $ISSUER_HIGH"
+  actual=$(stellar tx decode "$1" | jq -r '.tx.tx.operations | length as $count | .[].body.set_options
+    | (select(.signer) | "\(.signer.key) \(.signer.weight)"),
+      (select(.high_threshold != null)
+        | "\($count) operations, master \(.master_weight), thresholds \(.low_threshold) \(.med_threshold) \(.high_threshold)")') \
+    || die "the transaction cannot be read, nothing was signed"
+  [[ "$actual" == "$expected" ]] || die "unexpected transaction, nothing was signed: $actual"
+}
+
 issuer_thresholds() {
   jq -nc --argjson low "$ISSUER_LOW" --argjson medium "$ISSUER_MEDIUM" --argjson high "$ISSUER_HIGH" \
     '{low: $low, medium: $medium, high: $high}'
